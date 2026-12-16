@@ -31,16 +31,17 @@ try {
   const url = origin + base;
   await page.goto(url);
   await page.getByRole('heading', { name: 'Meet the notes in your sound.' }).waitFor();
-  assert.equal(hostRequests.some((path) => /offline-worker|\/models\/|\/runtime\//.test(path)), false);
-  await page.getByRole('button', { name: 'Save MIDI for offline use' }).click();
-  await page.getByRole('status').filter({ hasText: 'Available offline.' }).waitFor({ timeout: 60_000 });
+  await page.getByRole('status').filter({ hasText: 'App saved for offline use.' }).waitFor({ timeout: 60_000 });
+  assert.equal(hostRequests.some((path) => /\/models\/|\/runtime\/|\.worker-/.test(path)), false);
+  await page.getByRole('button', { name: 'Save both models for offline use' }).click();
+  await page.getByRole('status').filter({ hasText: 'Both note-detection models are saved.' }).waitFor({ timeout: 60_000 });
   assert.equal(hostRequests.filter((path) => path.includes('/models/') && path.endsWith('model.json')).length, 2);
   const downloads = hostRequests.length;
   await page.close();
   await context.setOffline(true);
   const offline = await context.newPage();
   assert.equal((await offline.goto(url)).fromServiceWorker(), true);
-  await offline.getByRole('status').filter({ hasText: 'Available offline.' }).waitFor();
+  await offline.getByRole('status').filter({ hasText: 'Both note-detection models are saved.' }).waitFor();
   await offline.getByRole('combobox', { name: 'Input', exact: true }).selectOption('file');
 
   const rate = 22050;
@@ -55,7 +56,7 @@ try {
   await offline.getByRole('region', { name: 'Recent detected notes' }).waitFor({ timeout: 60_000 });
   assert.equal(await offline.getByRole('alert').count(), 0);
   assert.equal(hostRequests.length, downloads, 'offline reopening and model inference made no requests to the host');
-  console.log(`Verified opt-in, offline reopening and new CREPE transcription at ${base}`);
+  console.log(`Verified lazy models, explicit offline preload, offline reopening and new CREPE transcription at ${base}`);
 } finally {
   await browser?.close();
   server.closeAllConnections();

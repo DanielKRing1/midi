@@ -23,9 +23,26 @@ export async function createOfflineWorker(outDir) {
     'runtime/tfjs-3.21.0/tfjs-backend-wasm.wasm']) {
     if (!paths.includes(mustHave)) throw new Error(`Offline build is missing ${mustHave}`);
   }
+  const buildManifest = JSON.parse(await readFile(join(outDir, '.vite/manifest.json'), 'utf8'));
+  const shell = new Set(['index.html']);
+  const visited = new Set();
+  function addChunk(key) {
+    if (visited.has(key)) return;
+    visited.add(key);
+    const chunk = buildManifest[key];
+    if (!chunk) throw new Error(`Missing offline shell chunk: ${key}`);
+    for (const item of [chunk.file, ...(chunk.css ?? []), ...(chunk.assets ?? [])]) {
+      // Vite emits worker URLs as entry assets; the models' workers only run on use.
+      if (!/\.worker-[^/]+\.js$/.test(item)) shell.add(item);
+    }
+    for (const imported of chunk.imports ?? []) addChunk(imported);
+  }
+  addChunk('index.html');
+  for (const path of shell) if (!paths.includes(path)) throw new Error(`Missing offline shell file: ${path}`);
   const entries = await Promise.all(paths.map(async (path) => {
     const bytes = await readFile(join(outDir, path));
-    return { path, bytes: bytes.byteLength, sha256: sha(bytes) };
+    const optional = !shell.has(path);
+    return { path, optional, bytes: bytes.byteLength, sha256: sha(bytes) };
   }));
   const worker = await readFile(new URL('offline-worker.template.js', import.meta.url), 'utf8');
   const version = sha(worker + JSON.stringify(entries)).slice(0, 24);

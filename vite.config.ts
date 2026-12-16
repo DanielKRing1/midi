@@ -20,6 +20,7 @@ export default defineConfig({
   }, audioImportPlugin(fileURLToPath(new URL('.', import.meta.url)))],
   // Poll because filesystem notifications can be missed in the desktop sandbox.
   server: { watch: { usePolling: true, interval: 500 } },
+  build: { manifest: true },
   worker: { format: 'es' },
   test: { include: ['tests/**/*.test.ts'], exclude: ['tests/browser/**'] },
 });
