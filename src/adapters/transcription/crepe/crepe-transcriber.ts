@@ -3,7 +3,7 @@ import { crepeProfile, type CrepeDecodingSettings } from './decoding-settings';
 
 /** Adapter implementing Transcriber; CREPE assets and worker stay behind the shared contract. */
 export class CrepeTranscriber extends WorkerTranscriber {
-  constructor(assets = { modelUrl: '/models/crepe/model.json', wasmRoot: '/runtime/tfjs-3.21.0/' }, profileId = 'original') {
+  constructor(assets = { modelUrl: `${import.meta.env.BASE_URL}models/crepe/model.json`, wasmRoot: `${import.meta.env.BASE_URL}runtime/tfjs-3.21.0/` }, profileId = 'original') {
     const profile = crepeProfile(profileId);
     const { vocalAttacks, ...decoderSettings }: CrepeDecodingSettings = profile.settings;
     super(

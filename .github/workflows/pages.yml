@@ -20,20 +20,15 @@ jobs:
           persist-credentials: false
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
         id: pages
-      - name: Require a root-level Pages hostname
-        env:
-          BASE_PATH: ${{ steps.pages.outputs.base_path }}
-        run: |
-          case "$BASE_PATH" in
-            ""|/) ;;
-            *) echo "Configure the custom subdomain in Pages before deploying. This app uses root-relative resources."; exit 1 ;;
-          esac
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build at the Pages base path
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: npm run build -- --base "${BASE_PATH:-/}"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: dist

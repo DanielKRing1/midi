@@ -12,7 +12,7 @@ export class BasicPitchTranscriber extends WorkerTranscriber {
       { execution: ['buffered', 'recorded'], outputs: ['notes'] },
       { sampleRateHz: 22050, ...profile.settings, maxFrequency: profile.settings.maxFrequency ?? 'unlimited', decoderProfile: profile.id, backend: 'wasm', threads: 1, maxSeconds: 120, previewIntervalSeconds: preview.minimumIntervalSeconds, previewInferenceMultiplier: preview.inferenceBudgetMultiplier, previewDecodeSeconds: 5, liveRevisionSeconds: 2 },
       () => new Worker(new URL('./basic-pitch.worker.ts', import.meta.url), { type: 'module' }),
-      { modelUrl: '/models/basic-pitch/model.json', wasmRoot: '/runtime/tfjs-3.21.0/' },
+      { modelUrl: `${import.meta.env.BASE_URL}models/basic-pitch/model.json`, wasmRoot: `${import.meta.env.BASE_URL}runtime/tfjs-3.21.0/` },
     );
   }
 }

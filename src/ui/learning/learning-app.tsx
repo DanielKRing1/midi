@@ -221,7 +221,7 @@ export function LearningApp({ persistence, controller, chopController, noteSmoot
 
   return <main className={styles.app}>
     <header className={styles.header}>
-      <a className={styles.brand} href="/" aria-label="Sound to notes home"><span className={styles.mark} aria-hidden="true">♩</span> sound to notes</a>
+      <a className={styles.brand} href={import.meta.env.BASE_URL} aria-label="Sound to notes home"><span className={styles.mark} aria-hidden="true">♩</span> sound to notes</a>
       <nav className={styles.navigation} aria-label="Workspace"><a href="#notes" aria-current={workspace === 'notes' ? 'page' : undefined}>Notes</a><a href="#synth" aria-current={workspace === 'synth' ? 'page' : undefined}>Synth</a><a href="#chop" aria-current={workspace === 'chop' ? 'page' : undefined}>Chop</a><span className={styles.local}>ON YOUR DEVICE</span></nav>
     </header>
     <WorkspaceStatus persistence={persistence} />
