@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LearningApp } from '../ui/learning/learning-app';
 import { composeLearningApp } from './composition';
+import { OfflineControls } from '../ui/learning/offline-controls';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('App root is missing.');
@@ -14,7 +15,7 @@ async function boot() {
     const restored = await composeLearningApp();
     if (disposed) return;
     app = restored;
-    root.render(<StrictMode><LearningApp {...restored} /></StrictMode>);
+    root.render(<StrictMode><LearningApp {...restored} /><OfflineControls /></StrictMode>);
   } catch (error) {
     if (!disposed) root.render(<main><h1>Could not restore your workspace</h1><p role="alert">{error instanceof Error ? error.message : 'Local storage is unavailable.'}</p><p>Your saved data has not been cleared or replaced.</p><button onClick={() => void boot()}>Retry restoration</button></main>);
   }
