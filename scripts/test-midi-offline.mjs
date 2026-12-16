@@ -33,30 +33,47 @@ try {
   await page.getByRole('heading', { name: 'Meet the notes in your sound.' }).waitFor();
   await page.getByRole('status').filter({ hasText: 'App saved for offline use.' }).waitFor({ timeout: 60_000 });
   assert.equal(hostRequests.some((path) => /\/models\/|\/runtime\/|\.worker-/.test(path)), false);
-  await page.getByRole('button', { name: 'Save both models for offline use' }).click();
-  await page.getByRole('status').filter({ hasText: 'Both note-detection models are saved.' }).waitFor({ timeout: 60_000 });
-  assert.equal(hostRequests.filter((path) => path.includes('/models/') && path.endsWith('model.json')).length, 2);
-  const downloads = hostRequests.length;
-  await page.close();
-  await context.setOffline(true);
-  const offline = await context.newPage();
-  assert.equal((await offline.goto(url)).fromServiceWorker(), true);
-  await offline.getByRole('status').filter({ hasText: 'Both note-detection models are saved.' }).waitFor();
-  await offline.getByRole('combobox', { name: 'Input', exact: true }).selectOption('file');
 
   const rate = 22050;
-  const frames = rate * 2;
+  const frames = rate * 3;
   const wav = Buffer.alloc(44 + frames * 2);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
   wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
   wav.write('data', 36); wav.writeUInt32LE(frames * 2, 40);
-  for (let n = 0; n < frames; n++) wav.writeInt16LE(Math.round(12000 * Math.sin(n * 2 * Math.PI * 440 / rate)), 44 + n * 2);
-  await offline.getByLabel('Audio file', { exact: true }).setInputFiles({ name: 'a440.wav', mimeType: 'audio/wav', buffer: wav });
-  await offline.getByRole('region', { name: 'Recent detected notes' }).waitFor({ timeout: 60_000 });
-  assert.equal(await offline.getByRole('alert').count(), 0);
-  assert.equal(hostRequests.length, downloads, 'offline reopening and model inference made no requests to the host');
-  console.log(`Verified lazy models, explicit offline preload, offline reopening and new CREPE transcription at ${base}`);
+  for (let n = 0; n < frames; n++) {
+    const t = n / rate;
+    const sin = (f) => Math.sin(2 * Math.PI * f * t);
+    const note = t < 1.5 ? 440 : 523.251;
+    const phase = t % 1.5;
+    const envelope = Math.min(1, phase / .06, (1.5 - phase) / .10);
+    wav.writeInt16LE(Math.round(envelope * (11000 * sin(note) + 3800 * sin(2 * note) + 2100 * sin(3 * note))), 44 + n * 2);
+  }
+  async function analyze(target, fileName) {
+    await target.getByRole('combobox', { name: 'Input', exact: true }).selectOption('file');
+    await target.getByRole('combobox', { name: 'Engine', exact: true }).selectOption({ label: 'Basic Pitch · simultaneous notes' });
+    await target.getByLabel('Audio file', { exact: true }).setInputFiles({ name: fileName, mimeType: 'audio/wav', buffer: wav });
+    await target.getByText(fileName, { exact: true }).waitFor();
+    await target.getByRole('region', { name: 'Recent detected notes' }).getByRole('button').first().waitFor({ timeout: 60_000 });
+    assert.equal(await target.getByRole('alert').count(), 0);
+    return target.getByRole('region', { name: 'Recent detected notes' }).getByRole('button').count();
+  }
+  const onlineNotes = await analyze(page, 'harmonic-online.wav');
+  assert.ok(hostRequests.some((path) => path.endsWith('/models/basic-pitch/model.json')));
+  assert.ok(hostRequests.some((path) => path.endsWith('/models/basic-pitch/group1-shard1of1.bin')));
+  assert.ok(hostRequests.some((path) => path.includes('/runtime/') && path.endsWith('.wasm')));
+  assert.equal(hostRequests.some((path) => path.includes('/models/crepe/')), false);
+  const downloads = hostRequests.length;
+  await page.close();
+  await context.setOffline(true);
+  const offline = await context.newPage();
+  assert.equal((await offline.goto(url)).fromServiceWorker(), true);
+  await offline.getByRole('status').filter({ hasText: 'App saved for offline use.' }).waitFor();
+  assert.equal(await offline.getByText('Both note-detection models are saved.', { exact: false }).count(), 0);
+  const offlineNotes = await analyze(offline, 'harmonic-offline-new.wav');
+  assert.equal(hostRequests.length, downloads, 'offline reopening and Basic Pitch made no requests to the host');
+  console.log(`Verified Basic Pitch online first use (${onlineNotes} detected notes) and fresh offline transcription (${offlineNotes} detected notes) at ${base}; no CREPE download or offline network traffic`);
+
 } finally {
   await browser?.close();
   server.closeAllConnections();
