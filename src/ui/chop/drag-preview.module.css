@@ -1,0 +1,5 @@
+.preview { position: fixed; top: 0; left: 0; z-index: 1000; margin: 0; padding: 0; pointer-events: none !important; list-style: none; border-radius: 12px; box-shadow: 0 14px 28px #102a3860, 0 0 0 2px #9dbb72; opacity: .94; will-change: transform; }
+.preview * { pointer-events: none !important; }
+[data-drag-shift] { transition: transform 160ms ease; will-change: transform; }
+.gap { position: absolute; display: grid; place-items: center; border: 2px dashed #698f54; border-radius: 12px; background: #d8ee972b; color: #46623b; font-size: 11px; pointer-events: none; box-sizing: border-box; }
+@media (prefers-reduced-motion: reduce) { [data-drag-shift] { transition: none; } }

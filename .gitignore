@@ -1,0 +1,14 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+public/runtime/
+.DS_Store
+.cache/
+
+.toolchains/
+__pycache__/
+
+# Local recordings, evaluation outputs and checkpoint archives
+artifacts/
+checkpoints/

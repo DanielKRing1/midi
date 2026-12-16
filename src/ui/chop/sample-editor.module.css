@@ -1,0 +1,55 @@
+.editor { min-width: 0; border: 1px solid #bac8b3; border-top: 3px solid #698f54; border-radius: 12px; background: #f8f9f2; padding: 16px; position: relative; margin-top: 16px; }
+.heading { display: flex; align-items: center; gap: 8px; }
+.heading > div { flex: 1; }
+.heading small { font-size: 9px; letter-spacing: 1px; color: #61716d; }
+.heading h3 { font: 400 23px Georgia, serif; margin: 4px 0; }
+.hint { font-size: 11px; line-height: 1.5; color: #61716d; }
+.wave { position: relative; height: 200px; background: #183238; color: #a9c7ba; overflow: hidden; border-radius: 8px; touch-action: none; user-select: none; cursor: crosshair; }
+.wave > svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.selection { position: absolute; top: 0; bottom: 0; background: #d8ee972b; border: 1px solid #d8ee97; pointer-events: none; }
+.wave .boundary { position: absolute; top: 0; height: 100%; width: 32px; min-width: 32px; padding: 0; transform: translateX(-50%); border: 0; border-radius: 0; color: #e5f6b4; background: #d8ee9730; cursor: ew-resize; touch-action: none; }
+.boundary:focus-visible { outline: 2px solid #dc9b44; outline-offset: -2px; }
+.cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffca70; pointer-events: none; }
+.ruler { display: flex; justify-content: space-between; font-size: 10px; margin: 6px 0; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.editor .tools button { min-height: 36px; padding: 6px 8px; }
+.zoom { display: grid; grid-template-columns: 1fr auto; font-size: 11px; margin: 12px 0 16px; gap: 2px; }
+.zoom input { grid-column: 1 / -1; padding: 0; }
+.zoom small:last-child { text-align: right; }
+.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fields label { display: grid; gap: 6px; font-size: 11px; min-width: 0; }
+.fields input { padding: 8px; }
+@media(max-width:599px) {
+  .editor { padding: 12px 8px; }
+  .wave { height: 160px; }
+}
+
+.timeControls { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; align-items: end; }
+.timeControls label { display: grid; gap: 6px; font-size: 11px; flex: 1; min-width: 110px; }
+
+.beatFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* One navigation strip and a single grouped timing surface. */
+.navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0 16px; }
+.navigation .tools { margin: 0; }
+.navigation .zoom { flex: 1; min-width: 130px; margin: 0; }
+.timing { background: #edf1e5; border: 1px solid #d2dbca; border-radius: 10px; overflow: hidden; }
+.timing .timeControls { margin: 0; padding: 10px 12px; gap: 12px; align-items: center; border-bottom: 1px solid #d2dbca; }
+.timeControls > strong { margin-right: auto; font-size: 12px; }
+.timing .timeControls label { flex: 0 1 150px; min-width: 0; gap: 3px; font-size: 10px; }
+.timing .timeControls label:last-child:has(input) { flex-basis: 76px; }
+.editor .timeControls input, .editor .timeControls select { min-height: 34px; padding: 5px 8px; font-size: 11px; }
+.timing .fields { gap: 0; padding: 12px 0; }
+.timing .fields label { padding: 0 10px; gap: 6px; }
+.timing .fields label + label { border-left: 1px solid #cbd5c2; }
+.editor .fields input { min-height: 38px; padding: 6px; font-size: 15px; font-variant-numeric: tabular-nums; background: #f9fbf4; }
+@media(max-width:599px) { .timing .timeControls { gap: 8px; padding: 8px; } .timing .fields label { padding: 0 6px; font-size: 10px; } }
+
+.name { display: grid; gap: 5px; font-size: 11px; margin-bottom: 10px; max-width: 320px; }
+.editor .name input { font-size: 18px; }
+
+.timing:has([data-waveform-dragging="stretch"]) [data-modification="Stretch"],
+.timing:has([data-waveform-dragging="speed"]) [data-modification="Speed"] { background: #dce9cb; }
+
+.pan { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; font-size: 11px; }
+.editor .pan input { min-width: 0; padding: 0; accent-color: #537843; }

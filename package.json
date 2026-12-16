@@ -1,0 +1,56 @@
+{
+  "name": "midi-learning",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.10.0"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests && depcruise src --config .dependency-cruiser.cjs",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "prepare:runtime": "node scripts/copy-runtime.mjs",
+    "postinstall": "node scripts/patch-tfjs-types.mjs && npm run prepare:runtime",
+    "evaluate:engines": "vitest run --config evaluation/vitest.config.ts && python3 evaluation/report.py",
+    "evaluate:typecheck": "tsc --noEmit -p evaluation/tsconfig.json",
+    "evaluate:vocadito": "python3 evaluation/prepare-vocadito.py && vitest run --config evaluation/vocadito.config.ts && python3 evaluation/vocadito-report.py",
+    "evaluate:raw": "vitest run --config evaluation/raw.config.ts && python3 evaluation/raw-report.py",
+    "evaluate:broad-raw": "vitest run --config evaluation/broad-raw.config.ts && python3 evaluation/broad-raw-report.py",
+    "evaluate:romance": "vitest run --config evaluation/romance-extract.config.ts && vitest run --config evaluation/romance-tuning.config.ts && vitest run --config evaluation/romance-regression.config.ts && vitest run --config evaluation/romance-full-search.config.ts && python3 evaluation/romance-report.py",
+    "evaluate:singing": "vitest run --config evaluation/singing.config.ts && vitest run --config evaluation/singing-validation.config.ts && python3 evaluation/singing-report.py",
+    "setup:audio-import": "sh scripts/setup-audio-import.sh"
+  },
+  "dependencies": {
+    "@spotify/basic-pitch": "1.0.1",
+    "@tensorflow/tfjs": "3.21.0",
+    "@tensorflow/tfjs-backend-wasm": "3.21.0",
+    "idb": "8.0.3",
+    "konva": "10.7.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "soundtouchjs": "0.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/emscripten": "0.0.34",
+    "@types/long": "4.0.2",
+    "@types/node": "26.6.4",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "dependency-cruiser": "18.5.0",
+    "eslint": "10.12.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "fake-indexeddb": "6.2.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.71.0",
+    "vite": "8.3.2",
+    "vitest": "5.0.3"
+  }
+}

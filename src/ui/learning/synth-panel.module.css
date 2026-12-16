@@ -1,0 +1,65 @@
+.panel { margin-top: 32px; padding: 28px; border: 1px solid #d5dbce; border-radius: 19px; background: #eef0e6; scroll-margin-top: 16px; color: #183b40; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.heading h2 { font-family: Georgia, serif; font-size: clamp(25px, 4vw, 35px); font-weight: 400; letter-spacing: -.8px; margin: 0; }
+.eyebrow { font-size: 10px; letter-spacing: 1.5px; color: #617364; margin: 0 0 12px; font-weight: 650; }
+.badge { white-space: nowrap; border: 1px solid #becab7; border-radius: 20px; padding: 7px 10px; color: #53714b; font-size: 9px; letter-spacing: 1px; }
+.intro, .description { font-size: 13px; color: #536a62; line-height: 1.6; }
+.intro { margin: 16px 0 24px; }
+.description { min-height: 21px; margin: 10px 0 24px; }
+.description span { color: #756037; }
+.panel button, .panel select { min-height: 44px; border: 1px solid #bac8b3; border-radius: 8px; background: #f8f9f2; color: #21433b; padding: 9px 12px; font: inherit; font-size: 12px; }
+.panel button:focus-visible, .panel select:focus-visible, .panel input:focus-visible, .panel summary:focus-visible { outline: 3px solid #a56824; outline-offset: 3px; }
+.panel select { appearance: none; padding-right: 36px; width: 100%; background: #f8f9f2 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%2321433b' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 14px center; }
+.presetRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.presetRow label, .keyboardTools label { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 12px; }
+.presetRow label { flex: 1 1 240px; }
+.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.slider { display: block; min-width: 0; font-size: 12px; }
+.slider > span { display: flex; justify-content: space-between; gap: 8px; }
+.slider output { color: #536b4d; font-variant-numeric: tabular-nums; }
+.slider input { display: block; width: 100%; margin: 3px 0 0; min-height: 44px; accent-color: #426c4c; cursor: pointer; }
+.slider small { display: block; font-size: 10px; color: #647468; line-height: 1.5; }
+.playArea { margin-top: 25px; padding: 20px; border-radius: 12px; color: #e5edde; background: #183238; }
+.keyboardTools { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
+.keyboardTools label { flex: 0 0 148px; }
+.keyboardTools select { background-color: #ecf0e2; }
+.keyboardTools button { margin-left: auto; background: transparent; color: #d8ee97; border-color: #5f785e; }
+.keyHint { font-size: 11px; color: #bacbbe; }
+.keyboardScroll { overflow-x: auto; padding-bottom: 5px; }
+.keyboard { display: flex; position: relative; min-width: 352px; height: 104px; }
+.keyboard button { touch-action: none; user-select: none; -webkit-user-select: none; min-height: 0; padding: 8px 2px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; border-radius: 0 0 5px 5px; }
+.keyboard .natural { flex: 1; height: 104px; background: #f0f2e6; border: 1px solid #87968c; }
+.keyboard .sharp { position: absolute; transform: translateX(-50%); width: 7.5%; height: 64px; z-index: 1; color: #d6e4d7; background: #263f42; border: 1px solid #102a2e; font-size: 10px; }
+.keyboard button[aria-pressed=true] { background: #d8ee97; color: #203b2e; border-color: #8aa95c; }
+.keyboard kbd { font: inherit; font-size: 9px; opacity: .55; }
+.hint { font-size: 11px; color: #617363; line-height: 1.6; margin: 15px 0 0; }
+.playArea .hint { color: #a9bdb0; }
+.details { border-top: 1px solid #ccd5c5; margin-top: 24px; }
+.details summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; cursor: pointer; padding: 20px 0; min-height: 56px; font-size: 13px; }
+.details summary::before { content: '+'; font-size: 19px; }
+.details[open] summary::before { content: '−'; }
+.details summary span { margin-left: auto; color: #657861; font-size: 11px; }
+.advanced { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.advanced fieldset { margin: 0; padding: 16px; border: 1px solid #ccd5c5; border-radius: 10px; min-width: 0; }
+.advanced legend { padding: 0 6px; font-size: 12px; }
+.advanced .slider + .slider { margin-top: 16px; }
+.envelope { width: 100%; height: 96px; margin-bottom: 14px; }
+.baseline { fill: none; stroke: #c1cdba; }
+.curve { fill: none; stroke: #54804d; stroke-width: 2.5; stroke-linejoin: round; }
+.envelope text { fill: #677b60; font-size: 8px; letter-spacing: 1px; }
+.volume { max-width: 360px; border-top: 1px solid #ccd5c5; padding-top: 18px; margin-top: 6px; }
+.error { background: #f5ded1; padding: 12px; border-radius: 8px; color: #853f29; font-size: 12px; }
+@media (max-width: 650px) { .panel { padding: 20px 16px; } .heading { flex-wrap: wrap; gap: 12px; } .badge { font-size: 8px; } .macros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; } .advanced { grid-template-columns: 1fr; gap: 20px; } .presetRow { gap: 8px; } .presetRow label { grid-template-columns: 40px minmax(0, 1fr); gap: 6px; } .presetRow button { padding: 8px; } .playArea { padding: 14px 10px; } .keyboardTools { flex-wrap: wrap; gap: 10px; } .keyHint { order: 3; flex-basis: 100%; }  .keyboard kbd { display: none; } .details summary span { margin-left: 24px; } }
+
+.oscillators { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+.oscillator { min-width: 0; margin: 0; padding: 16px; border: 1px solid #c3cfba; border-radius: 12px; background: #f5f6ee; }
+.oscillator legend { padding: 0 8px; font-size: 14px; font-weight: 600; }
+.wave { display: block; width: 100%; height: 72px; margin-bottom: 12px; }
+.waveChoice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; font-size: 12px; margin-bottom: 18px; }
+.oscillator .slider + .slider { margin-top: 14px; }
+.tuning { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.tuning label { display: grid; gap: 8px; color: #536a62; font-size: 11px; }
+.tuning input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 44px; border: 1px solid #bac8b3; border-radius: 8px; background: #f8f9f2; color: #21433b; padding: 8px; font: inherit; font-size: 14px; }
+@media (max-width: 650px) { .oscillators { grid-template-columns: 1fr; gap: 20px; } .keyboardScroll { scrollbar-width: thin; scrollbar-color: #a9bdb0 #183238; } }
+
+.mix { margin: 0 0 24px; padding: 0 2px; }
