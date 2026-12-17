@@ -8,9 +8,11 @@ const base = process.argv[2] ?? '/';
 const root = resolve('dist');
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm' };
 const hostRequests = [];
+let denyHostRequests = false;
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   hostRequests.push(path);
+  if (denyHostRequests) { res.destroy(); return; }
   if (!path.startsWith(base)) { res.writeHead(404).end(); return; }
   const file = resolve(root, path.slice(base.length) || 'index.html');
   if (!file.startsWith(root + sep)) { res.writeHead(404).end(); return; }
@@ -50,12 +52,18 @@ try {
     wav.writeInt16LE(Math.round(envelope * (11000 * sin(note) + 3800 * sin(2 * note) + 2100 * sin(3 * note))), 44 + n * 2);
   }
   async function analyze(target, fileName) {
-    await target.getByRole('combobox', { name: 'Input', exact: true }).selectOption('file');
-    await target.getByRole('combobox', { name: 'Engine', exact: true }).selectOption({ label: 'Basic Pitch · simultaneous notes' });
-    await target.getByLabel('Audio file', { exact: true }).setInputFiles({ name: fileName, mimeType: 'audio/wav', buffer: wav });
+    const input = target.getByRole('combobox', { name: 'Input', exact: true });
+    const engine = target.getByRole('combobox', { name: 'Engine', exact: true });
+    if (await input.inputValue() !== 'file') await input.selectOption('file');
+    const basicPitch = engine.getByRole('option', { name: 'Basic Pitch · simultaneous notes' });
+    const basicPitchId = await basicPitch.getAttribute('value');
+    assert.ok(basicPitchId);
+    if (await engine.inputValue() !== basicPitchId) await engine.selectOption(basicPitchId);
+    await target.getByLabel('Audio file', { exact: true }).and(target.locator(':enabled')).setInputFiles({ name: fileName, mimeType: 'audio/wav', buffer: wav });
     await target.getByText(fileName, { exact: true }).waitFor();
-    await target.getByRole('region', { name: 'Recent detected notes' }).getByRole('button').first().waitFor({ timeout: 60_000 });
-    assert.equal(await target.getByRole('alert').count(), 0);
+    await target.getByLabel('Audio file', { exact: true }).and(target.locator(':enabled')).waitFor({ timeout: 60_000 });
+    assert.deepEqual(await target.getByRole('alert').allTextContents(), [], fileName);
+    await target.getByRole('region', { name: 'Recent detected notes' }).getByRole('button').first().waitFor({ timeout: 5000 });
     return target.getByRole('region', { name: 'Recent detected notes' }).getByRole('button').count();
   }
   const onlineNotes = await analyze(page, 'harmonic-online.wav');
@@ -63,16 +71,21 @@ try {
   assert.ok(hostRequests.some((path) => path.endsWith('/models/basic-pitch/group1-shard1of1.bin')));
   assert.ok(hostRequests.some((path) => path.includes('/runtime/') && path.endsWith('.wasm')));
   assert.equal(hostRequests.some((path) => path.includes('/models/crepe/')), false);
-  const downloads = hostRequests.length;
   await page.close();
+  const downloads = hostRequests.length;
+  denyHostRequests = true;
   await context.setOffline(true);
   const offline = await context.newPage();
   assert.equal((await offline.goto(url)).fromServiceWorker(), true);
   await offline.getByRole('status').filter({ hasText: 'App saved for offline use.' }).waitFor();
   assert.equal(await offline.getByText('Both note-detection models are saved.', { exact: false }).count(), 0);
   const offlineNotes = await analyze(offline, 'harmonic-offline-new.wav');
-  assert.equal(hostRequests.length, downloads, 'offline reopening and Basic Pitch made no requests to the host');
-  console.log(`Verified Basic Pitch online first use (${onlineNotes} detected notes) and fresh offline transcription (${offlineNotes} detected notes) at ${base}; no CREPE download or offline network traffic`);
+  const offlineRequests = hostRequests.slice(downloads);
+  // Chromium may check the worker script outside the page's network context.
+  // The server refuses all requests above: no network bytes can support inference.
+  assert.deepEqual(offlineRequests.filter(path => path !== base + 'offline-worker.js'), [],
+    'offline reopening and Basic Pitch made no requests for app or model assets');
+  console.log(`Verified Basic Pitch online first use (${onlineNotes} detected notes) and fresh offline transcription (${offlineNotes} detected notes) at ${base}; no CREPE download or offline asset requests`);
 
 } finally {
   await browser?.close();
