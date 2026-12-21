@@ -1,5 +1,6 @@
+import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -45,7 +46,11 @@ export async function createOfflineWorker(outDir) {
     return { path, optional, bytes: bytes.byteLength, sha256: sha(bytes) };
   }));
   const worker = await readFile(new URL('offline-worker.template.js', import.meta.url), 'utf8');
-  const version = sha(worker + JSON.stringify(entries)).slice(0, 24);
+  const toolkit = await readFile(createRequire(import.meta.url).resolve('@danielkring1/offline-toolkit'), 'utf8');
+  const version = sha(toolkit + worker + JSON.stringify(entries)).slice(0, 24);
+  const manifest = JSON.stringify({ version, entries });
+  await mkdir(join(outDir, 'releases'), { recursive: true });
+  await writeFile(join(outDir, 'releases', `${version}.json`), manifest);
   await writeFile(join(outDir, 'offline-worker.js'),
-    `const MANIFEST = ${JSON.stringify({ version, entries })};\n${worker}`);
+    `const VERSION = ${JSON.stringify(version)}, MANIFEST_BYTES = ${Buffer.byteLength(manifest)}, MANIFEST_SHA = "${sha(manifest)}";\n${toolkit}\n${worker}`);
 }

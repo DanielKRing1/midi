@@ -27,6 +27,7 @@
     "setup:audio-import": "sh scripts/setup-audio-import.sh"
   },
   "dependencies": {
+    "@danielkring1/offline-toolkit": "git+https://github.com/DanielKRing1/web-toolkit.git#db9c7f87fbeaa6e7751ca4838d3db855632a7744",
     "@spotify/basic-pitch": "1.0.1",
     "@tensorflow/tfjs": "3.21.0",
     "@tensorflow/tfjs-backend-wasm": "3.21.0",
