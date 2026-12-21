@@ -49,7 +49,7 @@ function event(type, properties = {}) {
     respondWith: (promise) => { result = promise; }, ...properties });
   return result;
 }
-await assert.rejects(event('install'), /Offline download failed/);
+await assert.rejects(event('install'), /File verification failed/);
 assert.equal(claimed, false);
 await event('install');
 assert.equal(network.filter((file) => file === 'index.html').length, 2, 'only the corrupted index needs a second fetch');
@@ -85,7 +85,8 @@ console.log(`Offline worker retry, readiness, repair, static cache and privacy b
 // must not fetch it or delete the old verified model bytes.
 offline = false;
 const manifestLine = worker.split('\n', 1)[0];
-const changed = JSON.parse(manifestLine.slice('const MANIFEST = '.length, -1));
+const version = /^const VERSION = "(.*?)"/.exec(manifestLine)[1];
+const changed = JSON.parse(await readFile(resolve(dist, `releases/${version}.json`), 'utf8'));
 const modelAsset = changed.entries.find((entry) => entry.path === model);
 const changedBytes = Buffer.from('new test model version at the same URL');
 modelAsset.sha256 = createHash('sha256').update(changedBytes).digest('hex');
@@ -93,14 +94,16 @@ modelAsset.bytes = changedBytes.length;
 changed.version = 'new-test-version';
 const next = new Map();
 const nextNetwork = [];
-vm.runInNewContext(worker.replace(manifestLine, `const MANIFEST = ${JSON.stringify(changed)};`), {
+const changedManifest = JSON.stringify(changed);
+const changedHeader = `const VERSION = "${changed.version}", MANIFEST_BYTES = ${Buffer.byteLength(changedManifest)}, MANIFEST_SHA = "${createHash('sha256').update(changedManifest).digest('hex')}";`;
+vm.runInNewContext(worker.replace(manifestLine, changedHeader), {
   URL, Response, Uint8Array, caches, crypto: webcrypto,
   self: { registration: { scope }, clients: { claim: async () => {} },
     addEventListener: (type, cb) => next.set(type, cb) },
   fetch: async (url) => {
     const file = url.slice(scope.length);
     nextNetwork.push(file);
-    return new Response(file === model ? changedBytes : await readFile(resolve(dist, file)));
+    return new Response(file === model ? changedBytes : file === `releases/${changed.version}.json` ? changedManifest : await readFile(resolve(dist, file)));
   },
 });
 function nextEvent(type, properties = {}) {
@@ -110,10 +113,10 @@ function nextEvent(type, properties = {}) {
   return result;
 }
 await nextEvent('install');
-assert.deepEqual(nextNetwork, [], 'installation reuses an unchanged shell and does not fetch the new model');
+assert.deepEqual(nextNetwork, [`releases/${changed.version}.json`], 'installation reuses an unchanged shell and does not fetch the new model');
 await nextEvent('activate');
 assert.equal(await (await nextEvent('fetch', modelRequest)).text(), changedBytes.toString());
-assert.deepEqual(nextNetwork, [model], 'new model version fetches exactly on first requested use');
+assert.deepEqual(nextNetwork, [`releases/${changed.version}.json`, model], 'new model version fetches exactly on first requested use');
 assert.notEqual(await (await event('fetch', modelRequest)).text(), changedBytes.toString(), 'last good model remains cached under its original hash');
-assert.equal(nextNetwork.length, 1);
+assert.equal(nextNetwork.length, 2);
 console.log(`Preserved previous working assets; new model version fetched on first use at ${base}`);

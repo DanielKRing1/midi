@@ -1,9 +1,9 @@
 /* Generated from the production build. Never accesses workspace IndexedDB. */
 const scope = new URL(self.registration.scope);
 const prefix = `midi-offline-v1:${scope.pathname}:`;
-const shellName = prefix + MANIFEST.version;
+const shellName = prefix + VERSION;
 const optionalName = `midi-offline-models-v1:${scope.pathname}`;
-const urls = new Map(MANIFEST.entries.map((entry) => [new URL(entry.path, scope).href, entry]));
+
 const index = new URL('index.html', scope).href;
 const inFlight = new Map();
 
@@ -28,32 +28,52 @@ function modelKey(url, asset) {
   return key.href;
 }
 
-async function verified(response, asset) {
-  if (!response?.ok || response.redirected) return false;
-  const bytes = await response.clone().arrayBuffer();
-  if (bytes.byteLength !== asset.bytes) return false;
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(digest, (value) => value.toString(16).padStart(2, '0')).join('') === asset.sha256;
-}
+const { obtain, stage } = globalThis.OfflineToolkit;
+const manifestUrl = new URL(`releases/${VERSION}.json`, scope).href;
+let manifestPending;
 
-async function download(url, asset) {
-  const response = await fetch(url, { cache: 'no-store', redirect: 'error' });
-  if (!await verified(response, asset)) throw new Error(`Offline download failed: ${asset.path}`);
-  return response;
+async function readRelease() {
+  if (!manifestPending) {
+    manifestPending = (async () => {
+      const cache = await resources.open(shellName);
+      const manifestAsset = { bytes: MANIFEST_BYTES, sha256: MANIFEST_SHA };
+      const { response } = await obtain(manifestAsset, {
+        lookup: [() => cache.read(manifestUrl)],
+        download: () => fetch(manifestUrl, { cache: 'no-store', redirect: 'error' }),
+        save: file => cache.write(manifestUrl, file),
+        saveReused: false,
+        label: manifestUrl,
+      });
+      const { entries } = await response.json();
+      if (!Array.isArray(entries) || !entries.length) throw Error('Invalid MIDI release manifest');
+      const urls = new Map();
+      for (const asset of entries) {
+        if (typeof asset.path !== 'string' || !/^(index\.html|(?:assets|models|runtime)\/[a-zA-Z0-9._/-]+)$/.test(asset.path)
+          || asset.path.includes('..') || !Number.isSafeInteger(asset.bytes) || asset.bytes < 0
+          || !/^[a-f0-9]{64}$/.test(asset.sha256) || typeof asset.optional !== 'boolean') throw Error('Invalid MIDI release asset');
+        const key = new URL(asset.path, scope).href;
+        if (urls.has(key)) throw Error('Duplicate MIDI release asset');
+        urls.set(key, asset);
+      }
+      if (urls.get(index)?.optional !== false) throw Error('Missing MIDI release entry');
+      return urls;
+    })().catch(error => { manifestPending = undefined; throw error; });
+  }
+  return manifestPending;
 }
 
 async function installShell() {
-  const existing = (await resources.names()).filter((key) => key.startsWith(prefix));
+  const urls = await readRelease();
+  const existing = (await resources.names()).filter((key) => key.startsWith(prefix) && key !== shellName);
   const target = await resources.open(shellName);
-  for (const [url, asset] of urls) {
-    if (asset.optional) continue;
-    let response;
-    for (const key of new Set([shellName, ...existing])) {
-      const cached = await (await resources.open(key)).read(url);
-      if (await verified(cached, asset)) { response = cached; break; }
-    }
-    await target.write(url, response ?? await download(url, asset));
-  }
+  await stage(Array.from(urls.values()).filter(asset => !asset.optional), asset => {
+    const url = new URL(asset.path, scope).href;
+    return {
+      lookup: [() => target.read(url), ...existing.map(key => async () => (await resources.open(key)).read(url))],
+      download: () => fetch(url, { cache: 'no-store', redirect: 'error' }),
+      save: response => target.write(url, response),
+    };
+  });
 }
 
 async function readOptional(url, asset, requireSave = false) {
@@ -61,15 +81,13 @@ async function readOptional(url, asset, requireSave = false) {
   if (!inFlight.has(key)) {
     const pending = (async () => {
       const cache = await resources.open(optionalName).catch(() => null);
-      const cached = await cache?.read(key);
-      if (await verified(cached, asset)) return { response: cached, saved: true };
-      const response = await download(url, asset);
-      let saved = false;
-      if (cache) {
-        try { await cache.write(key, response.clone()); saved = true; }
-        catch { /* Online inference can still use verified bytes if storage is full. */ }
-      }
-      return { response, saved };
+      return obtain(asset, {
+        lookup: [() => cache?.read(key)],
+        download: () => fetch(url, { cache: 'no-store', redirect: 'error' }),
+        save: cache ? response => cache.write(key, response) : undefined,
+        saveReused: false,
+        requireSave: false,
+      });
     })();
     inFlight.set(key, pending);
     void pending.finally(() => inFlight.delete(key)).catch(() => {});
@@ -93,6 +111,7 @@ self.addEventListener('message', (event) => {
   event.waitUntil((async () => {
     try {
       if (event.data === 'midi-offline-repair') await installShell();
+      const urls = await readRelease();
       const shell = await resources.open(shellName);
       const optional = await resources.open(optionalName);
       if (event.data === 'midi-offline-models') {
@@ -117,15 +136,20 @@ self.addEventListener('fetch', (event) => {
   if (requested.origin !== scope.origin) return;
   const key = event.request.mode === 'navigate'
     && (requested.pathname === scope.pathname || requested.href === index) ? index : requested.href;
-  const asset = urls.get(key);
-  if (!asset) return; // APIs, URL imports, blobs and user data never enter this cache.
+  const relative = requested.pathname.startsWith(scope.pathname) ? requested.pathname.slice(scope.pathname.length) : null;
+  if (key !== index && !/^(assets|models|runtime)\//.test(relative ?? '')) return;
   event.respondWith((async () => {
+    const asset = (await readRelease()).get(key);
+    if (!asset) return fetch(event.request); // Never cache unknown resources.
     if (asset.optional) return readOptional(key, asset);
     const cache = await resources.open(shellName);
     const cached = await cache.read(key);
     if (cached) return cached;
-    const response = await download(key, asset);
-    await cache.write(key, response.clone()).catch(() => {});
+    const { response } = await obtain(asset, {
+      download: () => fetch(key, { cache: 'no-store', redirect: 'error' }),
+      save: file => cache.write(key, file),
+      requireSave: false,
+    });
     return response;
   })());
 });
