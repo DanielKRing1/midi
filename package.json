@@ -31,6 +31,7 @@
     "@tensorflow/tfjs": "3.21.0",
     "@tensorflow/tfjs-backend-wasm": "3.21.0",
     "idb": "8.0.3",
+    "keycloak-js": "26.2.5",
     "konva": "10.7.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
