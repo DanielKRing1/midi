@@ -5,6 +5,7 @@ import { SamplePad } from './sample-pad';
 import { SampleEditor } from './sample-editor';
 import { NumberField } from './number-field';
 import { useSampleAudition, useSampleReorder } from './sample-gestures';
+import type { CloudAuth } from '../../application/interfaces/cloud-auth';
 import type { WorkspacePersistence } from '../../application/services/workspace-persistence';
 import { useWorkspaceState } from '../persistence/workspace-state';
 import { suggestedHostAudioBytes } from '../../domain/host-memory';
@@ -14,7 +15,8 @@ import type { RecordingSummary } from '../../domain/audio';
 import styles from './chop-panel.module.css';
 
 /** UI adapter: edits shared slice/sequence models and delegates audio work to a service. */
-export function ChopPanel({ persistence, controller, recordings, disabled }: { persistence: WorkspacePersistence; controller: ChopController; recordings: readonly RecordingSummary[]; disabled: boolean }) {
+export function ChopPanel({ cloudAuth, persistence, controller, recordings, disabled }: { cloudAuth: CloudAuth; persistence: WorkspacePersistence; controller: ChopController; recordings: readonly RecordingSummary[]; disabled: boolean }) {
+  const cloud = useSyncExternalStore(cloudAuth.subscribe, cloudAuth.snapshot);
   const pickerGrid = useGridColumns(), loopGrid = useGridColumns();
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   useEffect(() => {
@@ -115,7 +117,13 @@ export function ChopPanel({ persistence, controller, recordings, disabled }: { p
       <form className={styles.urlImport} onSubmit={event => { event.preventDefault(); if (busy || !audioUrl.trim()) return; setFileError(null); void controller.loadAudio({ kind: 'url', url: audioUrl.trim() }); }}>
         <label>Audio or YouTube URL<input aria-label="Audio URL" type="url" placeholder="https://www.youtube.com/watch?v=…" value={audioUrl} disabled={busy} onChange={event => setAudioUrl(event.target.value)} required /></label>
         <button type="submit" disabled={busy || !audioUrl.trim()}>Import URL</button>
+        <button type="button" disabled={busy || !audioUrl.trim() || cloud.status !== 'signed-in'} onClick={() => { setFileError(null); void controller.loadAudio({ kind: 'url', url: audioUrl.trim(), cloud: true }); }}>Import using cloud</button>
       </form>
+      <div className={styles.controls}>
+        <p role="status">{cloud.status === 'signed-in' ? 'Cloud import signed in' : cloud.status === 'connecting' ? 'Connecting to cloud sign-in…' : 'Cloud import signed out'}</p>
+        {cloud.status === 'signed-in' ? <button disabled={busy} onClick={() => { void persistence.flush().then(() => cloudAuth.logout()).catch(() => setFileError('Could not save your workspace. Sign-out not started.')); }}>Sign out of cloud</button> : <button disabled={busy || cloud.status === 'connecting'} onClick={() => { void persistence.flush().then(() => cloudAuth.login()).catch(() => setFileError('Could not save your workspace. Sign-in not started.')); }}>Sign in for cloud import</button>}
+        {cloud.error && <p role="alert">{cloud.error}</p>}
+      </div>
       <div className={styles.memoryLimit}>
         <NumberField persistence={persistence} field="budget" label="Audio budget · MiB" value={Number(budgetMiB)} min={32} step={32} disabled={busy} onChange={value => setBudgetMiB(String(value))} />
         <button disabled={busy} onClick={() => controller.setMemoryBudget(Math.round(Number(budgetMiB) * 1024 * 1024))}>Apply budget</button>
@@ -132,7 +140,7 @@ export function ChopPanel({ persistence, controller, recordings, disabled }: { p
         {(!state.hostMemory || !controller.helperIsLocal) && <p className={styles.hint}>{controller.memoryEstimate.deviceGiB === null ? 'This browser does not report device memory; using a conservative default.' : `Based on approximately ${controller.memoryEstimate.deviceGiB} GiB total device RAM.`} The browser itself cannot measure available RAM; the live reading above comes from the helper computer. The suggestion reserves room for decoding, playback and other apps; increasing it can exhaust memory. Budget changes apply to the next import.</p>}
       </div>
       {state.loading && <button onClick={() => controller.cancelLoad()}>Cancel import</button>}
-      <p className={styles.hint}>Paste a YouTube video link or a direct audio-file URL. YouTube downloads use audio-only streams; playback still requires decoded audio in memory. URL imports need internet; direct links must allow browser access. No local recordings are uploaded.</p>
+      <p className={styles.hint}>Import direct audio URLs in the browser first. For media you own or have permission to download, sign in and choose Import using cloud to send the URL to the media service. Cloud limits are 32 MiB and three minutes. Local files and recordings do not need sign-in or leave this device.</p>
       <p className={styles.hint}>{state.loading ? 'Loading audio… YouTube downloads can take a minute.' : audio ? `${audio.name} · ${duration.toFixed(2)} s · ${audio.channels.length === 2 ? 'stereo' : 'mono'}` : 'File formats depend on your browser.'}</p>
     </section>
     {(fileError || state.error) && <p role="alert" className={styles.error}>{fileError || state.error}</p>}
