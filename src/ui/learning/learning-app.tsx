@@ -1,4 +1,5 @@
 import { useWorkspaceScroll } from '../persistence/workspace-scroll';
+import type { CloudAuth } from '../../application/interfaces/cloud-auth';
 import type { WorkspacePersistence } from '../../application/services/workspace-persistence';
 import { useWorkspaceState } from '../persistence/workspace-state';
 import { WorkspaceStatus } from '../persistence/workspace-status';
@@ -24,6 +25,7 @@ import styles from './learning-app.module.css';
 /** UI input model: composition supplies capabilities, never vendor data. */
 export interface LearningAppProps {
   persistence: WorkspacePersistence;
+  cloudAuth: CloudAuth;
   controller: AnalysisController;
   chopController: ChopController;
   noteSmoothers: readonly { id: string; label: string; description: string; implementation: NoteSmoother }[];
@@ -42,7 +44,7 @@ function noteName(pitch: number): string { return `${pitchClasses[pitch % 12]}${
 function seconds(value: number): string { return `${value.toFixed(1)} s`; }
 
 /** UI adapter: renders shared models and delegates commands to the analysis service. */
-export function LearningApp({ persistence, controller, chopController, noteSmoothers, player, synthesizer, synthPreview, synthPresets, engines, createTimelineView, createFileSource }: LearningAppProps) {
+export function LearningApp({ persistence, cloudAuth, controller, chopController, noteSmoothers, player, synthesizer, synthPreview, synthPresets, engines, createTimelineView, createFileSource }: LearningAppProps) {
   const [workspace, setWorkspace] = useWorkspaceState(persistence, 'activeTab', window.location.hash === '#chop' ? 'chop' : window.location.hash === '#synth' ? 'synth' : 'notes');
   useWorkspaceScroll(persistence, workspace);
   useEffect(() => {
@@ -294,7 +296,7 @@ export function LearningApp({ persistence, controller, chopController, noteSmoot
     </section>
     </div>
     <div hidden={workspace !== 'synth'}><SynthPanel persistence={persistence} synth={synthesizer} preview={synthPreview} presets={synthPresets} disabled={active || importing || workspace !== 'synth'} onSilence={() => player.stop()} /></div>
-    <div hidden={workspace !== 'chop'}><ChopPanel persistence={persistence} controller={chopController} recordings={recordings} disabled={active || importing || workspace !== 'chop'} /></div>
+    <div hidden={workspace !== 'chop'}><ChopPanel cloudAuth={cloudAuth} persistence={persistence} controller={chopController} recordings={recordings} disabled={active || importing || workspace !== 'chop'} /></div>
     <div hidden={workspace !== 'notes'}>
     <section className={styles.details} aria-label="Note details">
       <div><p className={styles.eyebrow}>READ THE PIANO ROLL</p><h2>Each block is a note.</h2><p>Its height is pitch. Its width is duration.<br />Tap a block or choose a note below to inspect it.</p></div>
