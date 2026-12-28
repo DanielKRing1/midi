@@ -1,5 +1,5 @@
 import type { CloudTokenSource } from '../../application/interfaces/cloud-auth';
-import type { AudioLoader } from '../../application/interfaces/audio-loader';
+import type { AudioLoader, ReportAudioLoadProgress } from '../../application/interfaces/audio-loader';
 import type { SampleAudioDecoder } from '../../application/interfaces/sample-audio-decoder';
 import { audioPcmBudget, youtubeVideoUrl, type AudioLoadRequest } from '../../domain/audio-loading';
 import type { SampleAudio } from '../../domain/samples';
@@ -22,7 +22,7 @@ export class UrlAudioLoader implements AudioLoader {
     signal.throwIfAborted();
     return post(await this.tokens.refreshAfterUnauthorized(token));
   }
-  async load(input: AudioLoadRequest, signal: AbortSignal): Promise<SampleAudio> {
+  async load(input: AudioLoadRequest, signal: AbortSignal, report?: ReportAudioLoadProgress): Promise<SampleAudio> {
     if (input.kind !== 'url') throw new Error('Expected an audio URL.');
     signal.throwIfAborted();
     let canonical: string | null;
@@ -30,6 +30,7 @@ export class UrlAudioLoader implements AudioLoader {
     const url = new URL(input.url.trim());
     const helper = !!canonical && this.localHelper && !input.cloud;
     if (canonical && !helper && !input.cloud) throw new Error('Use Import using cloud for a YouTube link you have permission to import.');
+    report?.({ phase: 'preparing', cloud: !!input.cloud || helper });
     let response: Response;
     if (input.cloud) response = await this.cloudRequest(canonical ?? url.href, signal);
     else try {
@@ -52,13 +53,29 @@ export class UrlAudioLoader implements AudioLoader {
     }
     if (response.headers.get('content-type')?.includes('text/html')) throw new Error(helper ? 'The YouTube import helper is not enabled on this host.' : 'The URL returned a webpage rather than audio. Try Import using cloud for supported, authorized media URLs.');
     const limit = audioPcmBudget(input.maxPcmBytes);
-    if (Number(response.headers.get('content-length')) > limit) { await response.body?.cancel(); throw new Error('Audio download exceeds your selected audio budget.'); }
+    const contentLength = Number(response.headers.get('content-length'));
+    if (contentLength > limit) { await response.body?.cancel(); throw new Error('Audio download exceeds your selected audio budget.'); }
     if (!response.body) throw new Error('The URL returned no audio.');
+    // Transport progress is measurable only when the response body is available.
+    // Compressed or unknown-length responses must not invent a percentage.
+    const encoding = response.headers.get('content-encoding');
+    let totalBytes = Number.isSafeInteger(contentLength) && contentLength > 0 && (!encoding || encoding === 'identity') ? contentLength : null;
     const reader = response.body.getReader(), chunks: Uint8Array[] = []; let length = 0;
+    const progress = () => report?.({ phase: 'downloading', receivedBytes: length, totalBytes });
+    progress();
     try {
-      while (true) { signal.throwIfAborted(); const { done, value } = await reader.read(); if (done) break; length += value.length; if (length > limit) throw new Error('Audio download exceeds your selected audio budget.'); chunks.push(value); }
+      while (true) {
+        signal.throwIfAborted(); const { done, value } = await reader.read(); signal.throwIfAborted();
+        if (done) break;
+        length += value.length;
+        if (length > limit) throw new Error('Audio download exceeds your selected audio budget.');
+        chunks.push(value);
+        if (totalBytes !== null && length > totalBytes) totalBytes = null;
+        progress();
+      }
     } catch (error) { await reader.cancel().catch(() => {}); throw error; } finally { reader.releaseLock(); }
     signal.throwIfAborted();
+    report?.({ phase: 'decoding' });
     const bytes = new Uint8Array(length); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
     let name = url.pathname.split('/').at(-1) || 'URL audio';
