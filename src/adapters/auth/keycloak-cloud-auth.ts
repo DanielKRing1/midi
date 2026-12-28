@@ -34,7 +34,7 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
       await this.initialize();
       if (this.client?.authenticated) return;
       this.set({ status: 'connecting' });
-      await this.client!.login({ redirectUri: callback, prompt: 'login' });
+      await this.client!.login({ redirectUri: callback });
     } catch { this.set({ status: 'signed-out', error: 'Cloud sign-in could not start. Use the published app with an internet connection.' }); }
   }
   async logout(): Promise<void> {
@@ -57,7 +57,8 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
     return this.refreshPromise;
   }
   accessToken(): Promise<string> { return this.refresh(30); }
-  refreshAfterUnauthorized(rejectedToken: string): Promise<string> {
+  async refreshAfterUnauthorized(rejectedToken: string): Promise<string> {
+    if (this.refreshPromise) await this.refreshPromise;
     if (this.client?.token && this.client.token !== rejectedToken) return this.accessToken();
     return this.refresh(-1);
   }
