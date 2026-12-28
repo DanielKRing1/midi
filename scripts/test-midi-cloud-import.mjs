@@ -22,7 +22,7 @@ try {
   let nonce, codeChallenge, accessToken;
   let authRequests = 0, refreshes = 0;
   const posts = [];
-  const cors = { 'access-control-allow-origin': site, 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+  const cors = { 'access-control-allow-origin': site, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
   const jwt = claims => [Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url'), Buffer.from(JSON.stringify(claims)).toString('base64url'), 'synthetic-signature'].join('.');
   let tokenCount = 0;
   await context.route('**/*', async route => {
