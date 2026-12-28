@@ -2,7 +2,7 @@
 export type AudioLoadRequest = (
   | { kind: 'file'; bytes: ArrayBuffer | Promise<ArrayBuffer>; name: string }
   | { kind: 'recording'; id: string; name: string }
-  | { kind: 'url'; url: string }) & { maxPcmBytes?: number };
+  | { kind: 'url'; url: string; cloud?: boolean }) & { maxPcmBytes?: number };
 
 /** Model: coarse device hint, never a measurement of free RAM. */
 export interface AudioMemoryEstimate { deviceGiB: number | null; recommendedPcmBytes: number }
