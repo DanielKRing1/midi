@@ -1,3 +1,4 @@
+import type { CloudTokenSource } from '../../application/interfaces/cloud-auth';
 import type { AudioLoader } from '../../application/interfaces/audio-loader';
 import type { SampleAudioDecoder } from '../../application/interfaces/sample-audio-decoder';
 import { audioPcmBudget, youtubeVideoUrl, type AudioLoadRequest } from '../../domain/audio-loading';
@@ -7,31 +8,48 @@ import type { SampleAudio } from '../../domain/samples';
  * direct media via browser CORS. Enforces limits even when Content-Length is absent.
  */
 export class UrlAudioLoader implements AudioLoader {
-  constructor(private readonly decoder: SampleAudioDecoder, private readonly endpoint = '/api/audio-import', private readonly request: typeof fetch = (input, init) => fetch(input, init)) {}
+  constructor(private readonly decoder: SampleAudioDecoder, private readonly tokens: CloudTokenSource, private readonly request: typeof fetch = (input, init) => fetch(input, init), private readonly localHelper = false) {}
+  private async cloudRequest(url: string, signal: AbortSignal): Promise<Response> {
+    signal.throwIfAborted();
+    const post = (token: string) => {
+      signal.throwIfAborted();
+      return this.request('https://media.asianpersonn.top/api/media-import', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url, mode: 'audio' }), credentials: 'omit', redirect: 'error', signal });
+    };
+    const token = await this.tokens.accessToken();
+    const response = await post(token);
+    if (response.status !== 401) return response;
+    await response.body?.cancel();
+    signal.throwIfAborted();
+    return post(await this.tokens.refreshAfterUnauthorized(token));
+  }
   async load(input: AudioLoadRequest, signal: AbortSignal): Promise<SampleAudio> {
     if (input.kind !== 'url') throw new Error('Expected an audio URL.');
     signal.throwIfAborted();
     let canonical: string | null;
     try { canonical = youtubeVideoUrl(input.url.trim()); } catch (error) { throw new Error(error instanceof TypeError ? 'Enter a valid HTTP or HTTPS URL.' : (error as Error).message); }
     const url = new URL(input.url.trim());
+    const helper = !!canonical && this.localHelper && !input.cloud;
+    if (canonical && !helper && !input.cloud) throw new Error('Use Import using cloud for a YouTube link you have permission to import.');
     let response: Response;
-    try {
-      response = canonical
-        ? await this.request(this.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: canonical, maxPcmBytes: audioPcmBudget(input.maxPcmBytes) }), credentials: 'same-origin', signal })
+    if (input.cloud) response = await this.cloudRequest(canonical ?? url.href, signal);
+    else try {
+      response = helper
+        ? await this.request('/api/audio-import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: canonical, maxPcmBytes: audioPcmBudget(input.maxPcmBytes) }), credentials: 'same-origin', signal })
         : await this.request(url.href, { credentials: 'omit', referrerPolicy: 'no-referrer', signal });
     } catch (error) {
       signal.throwIfAborted();
-      throw new Error(canonical ? 'Could not reach the audio import helper. Check your connection.' : `This URL cannot be read by the browser. Use a direct audio-file link whose host allows cross-origin access. ${error instanceof Error ? error.message : ''}`);
+      throw new Error(canonical ? 'Could not reach the audio import helper. Check your connection.' : `This URL cannot be read by the browser. Use a direct audio-file link whose host allows cross-origin access, or explicitly choose Import using cloud for authorized media. ${error instanceof Error ? error.message : ''}`);
     }
     if (!response.ok) {
-      if (canonical) {
-        if (response.status === 404) throw new Error('The YouTube import helper is not enabled on this host.');
+      if (input.cloud || helper) {
+        if (response.status === 401) throw new Error('Cloud sign-in was rejected. Sign out and sign in again.');
+        if (response.status === 404 && helper) throw new Error('The YouTube import helper is not enabled on this host.');
         const detail = await response.json().catch(() => null) as { error?: string } | null;
         throw new Error(detail?.error ?? `Audio import failed (${response.status}).`);
       }
       throw new Error(`Audio download failed (${response.status}).`);
     }
-    if (response.headers.get('content-type')?.includes('text/html')) throw new Error(canonical ? 'The YouTube import helper is not enabled on this host.' : 'This is a webpage, not a direct audio-file URL. YouTube video links are also supported.');
+    if (response.headers.get('content-type')?.includes('text/html')) throw new Error(helper ? 'The YouTube import helper is not enabled on this host.' : 'The URL returned a webpage rather than audio. Try Import using cloud for supported, authorized media URLs.');
     const limit = audioPcmBudget(input.maxPcmBytes);
     if (Number(response.headers.get('content-length')) > limit) { await response.body?.cancel(); throw new Error('Audio download exceeds your selected audio budget.'); }
     if (!response.body) throw new Error('The URL returned no audio.');
