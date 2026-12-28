@@ -88,9 +88,12 @@ try {
   assert.equal(authRequests, 0);
   assert.equal(posts.length, 0);
   assert.ok(await page.getByRole('button', { name: 'Import using cloud' }).isDisabled());
+  const callbackLoaded = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() && frame.url().startsWith(site + '/?') });
   await page.getByRole('button', { name: 'Sign in for cloud import' }).click();
-  await page.getByRole('status').filter({ hasText: 'Cloud import signed in' }).waitFor();
-  if (!(await page.getByLabel('Audio URL', { exact: true }).isVisible())) await page.getByRole('link', { name: 'Chop', exact: true }).click();
+  await callbackLoaded;
+  await page.getByRole('link', { name: 'Chop', exact: true }).click();
+  try { await page.getByRole('status').filter({ hasText: 'Cloud import signed in' }).waitFor(); }
+  catch (error) { console.error('Synthetic callback status:', { authRequests, tokenCount, status: await page.getByRole('status').allTextContents(), alerts: await page.getByRole('alert').allTextContents() }); throw error; }
   await page.getByLabel('Audio URL', { exact: true }).fill(direct);
   await page.getByRole('button', { name: 'Import using cloud' }).click();
   await page.getByRole('button', { name: 'Import using cloud' }).waitFor();
@@ -101,7 +104,10 @@ try {
   assert.equal(await page.getByRole('alert').count(), 0);
   // Keycloak stores transient callback state, not bearer/refresh tokens.
   assert.equal(await page.evaluate(token => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(value => value.includes(token)), accessToken), false);
+  const loggedOut = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() && frame.url() === site + '/' });
   await page.getByRole('button', { name: 'Sign out of cloud' }).click();
+  await loggedOut;
+  await page.getByRole('link', { name: 'Chop', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Cloud import signed out' }).waitFor();
   console.log('Verified direct import, PKCE callback, scoped cloud import, 401 rotation and logout with a synthetic provider.');
 } finally { await browser.close(); }
