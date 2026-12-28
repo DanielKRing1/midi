@@ -43,7 +43,8 @@ try {
         nonce = url.searchParams.get('nonce');
         codeChallenge = url.searchParams.get('code_challenge');
         assert.ok(codeChallenge);
-        return route.fulfill({ status: 302, headers: { location: site + '/?state=' + encodeURIComponent(url.searchParams.get('state')) + '&session_state=synthetic&code=mock-code' } });
+        const target = site + '/?state=' + encodeURIComponent(url.searchParams.get('state')) + '&session_state=synthetic&code=mock-code';
+        return route.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(target) + ')</script>' });
       }
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (url.pathname.endsWith('/token')) {
@@ -62,7 +63,7 @@ try {
         accessToken = jwt({ ...claims, aud: 'media-api', azp: 'midi', typ: 'Bearer' });
         return route.fulfill({ headers: cors, json: { access_token: accessToken, refresh_token: jwt({ ...claims, typ: 'Refresh' }), id_token: jwt({ ...claims, aud: 'midi' }), expires_in: 3600, refresh_expires_in: 3600, token_type: 'Bearer', session_state: 'synthetic' } });
       }
-      if (url.pathname.endsWith('/logout')) return route.fulfill({ status: 302, headers: { location: site + '/' } });
+      if (url.pathname.endsWith('/logout')) return route.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(site + '/') + ')</script>' });
     }
     if (url.href === direct) {
       assert.equal(req.headers().authorization, undefined);
