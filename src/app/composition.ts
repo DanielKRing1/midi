@@ -7,6 +7,7 @@ import { browserAudioMemory } from '../adapters/audio/browser-audio-memory';
 import { SourceAudioLoader } from '../application/services/source-audio-loader';
 import { FileAudioLoader } from '../application/services/file-audio-loader';
 import { RecordingAudioLoader } from '../application/services/recording-audio-loader';
+import { KeycloakCloudAuth } from '../adapters/auth/keycloak-cloud-auth';
 import { UrlAudioLoader } from '../adapters/audio/url-audio-loader';
 import { FixedAudioSlicer } from '../application/implementations/fixed-audio-slicer';
 import { BrowserSampleDecoder } from '../adapters/audio/browser-sample-decoder';
@@ -41,7 +42,9 @@ export async function composeLearningApp(): Promise<LearningAppProps> {
     return audioContext;
   };
   const decoder = new BrowserSampleDecoder(getAudioContext);
-  const audioLoader = new SourceAudioLoader({ file: new FileAudioLoader(decoder), recording: new RecordingAudioLoader(library), url: new UrlAudioLoader(decoder) });
+  const cloudAuth = new KeycloakCloudAuth();
+  cloudAuth.restoreCallback();
+  const audioLoader = new SourceAudioLoader({ file: new FileAudioLoader(decoder), recording: new RecordingAudioLoader(library), url: new UrlAudioLoader(decoder, cloudAuth, undefined, ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) });
   const synthesizer = new PrismSynthesizer(getAudioContext);
   const choice = (label: string, create: (profileId?: string) => Transcriber) => {
     const { info, capabilities } = create();
@@ -53,6 +56,7 @@ export async function composeLearningApp(): Promise<LearningAppProps> {
   if (restored.snapshot.analysis) controller.restore(restored.snapshot.analysis);
   return {
     persistence,
+    cloudAuth,
     noteSmoothers: [
       { id: 'temporal', label: 'Current cleanup', description: 'Duration-based cleanup. Stronger settings may join intentional quick repeats.', implementation: new TemporalNoteSmoother() },
       { id: 'singing', label: 'Singing · trial', description: 'Uses nearby stable notes to reduce brief pitch excursions. Preserves detected attacks and same-pitch repetitions; may retain more fragments. Still being evaluated.', implementation: new SingingNoteSmoother() },
