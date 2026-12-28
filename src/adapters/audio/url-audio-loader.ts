@@ -42,6 +42,7 @@ export class UrlAudioLoader implements AudioLoader {
     }
     if (!response.ok) {
       if (input.cloud || helper) {
+        if (input.cloud && response.status === 503) throw new Error('Cloud import is temporarily unavailable (the service may be waking up). Wait a minute and try Import using cloud again.');
         if (response.status === 401) throw new Error('Cloud sign-in was rejected. Sign out and sign in again.');
         if (response.status === 404 && helper) throw new Error('The YouTube import helper is not enabled on this host.');
         const detail = await response.json().catch(() => null) as { error?: string } | null;
