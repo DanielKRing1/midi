@@ -37,6 +37,14 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
   const [audioUrl, setAudioUrl] = useWorkspaceState(persistence, 'chop.audioUrl', '');
   const [fileError, setFileError] = useState<string | null>(null);
   const audio = state.audio, busy = disabled || state.loading;
+  const progress = state.loadProgress;
+  const downloaded = progress?.phase === 'downloading' ? progress : null;
+  const percentage = downloaded && downloaded.totalBytes !== null ? Math.min(100, Math.floor(100 * downloaded.receivedBytes / downloaded.totalBytes)) : null;
+  const size = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
+  const progressLabel = progress?.phase === 'preparing'
+    ? progress.cloud ? 'Preparing audio on the server…' : 'Connecting to audio source…'
+    : progress?.phase === 'decoding' ? 'Decoding audio on this device…'
+    : downloaded ? `Downloading audio… ${size(downloaded.receivedBytes)}${downloaded.totalBytes !== null ? ` / ${size(downloaded.totalBytes)} (${percentage}%)` : ''}` : 'Loading audio…';
   const duration = audio ? audio.channels[0]!.length / audio.sampleRateHz : 0;
   const hostSuggested = state.hostMemory ? suggestedHostAudioBytes(state.hostMemory) : 0;
   const lengthAt = (channels: number, bytes = state.memoryBudgetBytes) => { const seconds = Math.floor(bytes / (4 * channels * (audio?.sampleRateHz ?? 48000))); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
@@ -119,6 +127,11 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
         <button type="submit" disabled={busy || !audioUrl.trim()}>Import URL</button>
         <button type="button" disabled={busy || !audioUrl.trim() || cloud.status !== 'signed-in'} onClick={() => { setFileError(null); void controller.loadAudio({ kind: 'url', url: audioUrl.trim(), cloud: true }); }}>Import using cloud</button>
       </form>
+      {state.loading && <div className={styles.importProgress}>
+        <p role="status">{progressLabel}</p>
+        <progress aria-label="Audio import progress" max={100} value={percentage ?? undefined} />
+        <button type="button" onClick={() => controller.cancelLoad()}>Cancel import</button>
+      </div>}
       <div className={styles.controls}>
         <p role="status">{cloud.status === 'signed-in' ? 'Cloud import signed in' : cloud.status === 'connecting' ? 'Connecting to cloud sign-in…' : 'Cloud import signed out'}</p>
         {cloud.status === 'signed-in' ? <button disabled={busy} onClick={() => { void persistence.flush().then(() => cloudAuth.logout()).catch(() => setFileError('Could not save your workspace. Sign-out not started.')); }}>Sign out of cloud</button> : <button disabled={busy || cloud.status === 'connecting'} onClick={() => { void persistence.flush().then(() => cloudAuth.login()).catch(() => setFileError('Could not save your workspace. Sign-in not started.')); }}>Sign in for cloud import</button>}
@@ -139,9 +152,8 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
         </div>
         {(!state.hostMemory || !controller.helperIsLocal) && <p className={styles.hint}>{controller.memoryEstimate.deviceGiB === null ? 'This browser does not report device memory; using a conservative default.' : `Based on approximately ${controller.memoryEstimate.deviceGiB} GiB total device RAM.`} The browser itself cannot measure available RAM; the live reading above comes from the helper computer. The suggestion reserves room for decoding, playback and other apps; increasing it can exhaust memory. Budget changes apply to the next import.</p>}
       </div>
-      {state.loading && <button onClick={() => controller.cancelLoad()}>Cancel import</button>}
       <p className={styles.hint}>Import direct audio URLs in the browser first. For media you own or have permission to download, sign in and choose Import using cloud to send the URL to the media service. Cloud limits are 32 MiB and three minutes. Local files and recordings do not need sign-in or leave this device.</p>
-      <p className={styles.hint}>{state.loading ? 'Loading audio… YouTube downloads can take a minute.' : audio ? `${audio.name} · ${duration.toFixed(2)} s · ${audio.channels.length === 2 ? 'stereo' : 'mono'}` : 'File formats depend on your browser.'}</p>
+      <p className={styles.hint}>{state.loading ? 'Your existing audio stays intact until import completes.' : audio ? `${audio.name} · ${duration.toFixed(2)} s · ${audio.channels.length === 2 ? 'stereo' : 'mono'}` : 'File formats depend on your browser.'}</p>
     </section>
     {(fileError || state.error) && <p role="alert" className={styles.error}>{fileError || state.error}</p>}
     {disabled && <p role="status">Stop recording or analysis in Notes to use Chop.</p>}

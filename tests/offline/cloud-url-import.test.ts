@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { AudioLoadProgress } from '../../src/application/interfaces/audio-loader';
 import { UrlAudioLoader } from '../../src/adapters/audio/url-audio-loader';
 
 const url = 'https://fixture.example/audio.wav';
@@ -30,6 +31,41 @@ describe('cloud URL imports', () => {
       expect(f.request.mock.calls[index]).toEqual([cloud, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url, mode: 'audio' }), credentials: 'omit', redirect: 'error', signal }]);
     }
     expect(f.decoder.decode).toHaveBeenCalledTimes(1);
+  });
+  it('reports real transferred bytes and separates preparation from decoding', async () => {
+    const f = fixture(), signal = new AbortController().signal;
+    const chunks = [new Uint8Array([1, 2]), new Uint8Array([3, 4])];
+    f.request.mockResolvedValueOnce(new Response(new ReadableStream({
+      start(controller) { for (const chunk of chunks) controller.enqueue(chunk); controller.close(); }
+    }), { headers: { 'content-type': 'audio/wav', 'content-length': '4' } }));
+    const updates: AudioLoadProgress[] = [];
+    await f.loader.load({ kind: 'url', url, cloud: true }, signal, update => updates.push(update));
+    expect(updates).toEqual([
+      { phase: 'preparing', cloud: true },
+      { phase: 'downloading', receivedBytes: 0, totalBytes: 4 },
+      { phase: 'downloading', receivedBytes: 2, totalBytes: 4 },
+      { phase: 'downloading', receivedBytes: 4, totalBytes: 4 },
+      { phase: 'decoding' },
+    ]);
+  });
+  it('shows downloaded bytes without guessing unknown or compressed sizes', async () => {
+    const f = fixture(), signal = new AbortController().signal;
+    for (const headers of [new Headers(), new Headers({ 'content-length': '1', 'content-encoding': 'gzip' })]) {
+      f.request.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers }));
+      const updates: AudioLoadProgress[] = [];
+      await f.loader.load({ kind: 'url', url }, signal, update => updates.push(update));
+      expect(updates).toContainEqual({ phase: 'downloading', receivedBytes: 3, totalBytes: null });
+    }
+  });
+  it('stops reporting and skips decoding after cancellation', async () => {
+    const f = fixture(), abort = new AbortController();
+    const updates: AudioLoadProgress[] = [];
+    await expect(f.loader.load({ kind: 'url', url }, abort.signal, update => {
+      updates.push(update);
+      if (update.phase === 'downloading' && update.receivedBytes > 0) abort.abort();
+    })).rejects.toThrow();
+    expect(updates.at(-1)).toMatchObject({ phase: 'downloading' });
+    expect(f.decoder.decode).not.toHaveBeenCalled();
   });
   it('rejects signed-out and cancelled requests before contacting cloud', async () => {
     const f = fixture(), controller = new AbortController();

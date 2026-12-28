@@ -22,6 +22,8 @@ try {
   let nonce, codeChallenge, accessToken;
   let authRequests = 0, refreshes = 0;
   const posts = [];
+  let releaseImport;
+  const importGate = new Promise(resolve => { releaseImport = resolve; });
   const cors = { 'access-control-allow-origin': site, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
   const jwt = claims => [Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url'), Buffer.from(JSON.stringify(claims)).toString('base64url'), 'synthetic-signature'].join('.');
   let tokenCount = 0;
@@ -75,6 +77,7 @@ try {
       assert.deepEqual(JSON.parse(req.postData()), { url: direct, mode: 'audio' });
       posts.push(req.headers().authorization);
       if (posts.length === 1) return route.fulfill({ status: 401, headers: cors });
+      await importGate;
       return route.fulfill({ headers: cors, contentType: 'audio/wav', body: wav });
     }
     return route.fulfill({ status: 404 });
@@ -97,8 +100,14 @@ try {
   catch (error) { console.error('Synthetic callback status:', { authRequests, tokenCount, status: await page.getByRole('status').allTextContents(), alerts: await page.getByRole('alert').allTextContents() }); throw error; }
   await page.getByLabel('Audio URL', { exact: true }).fill(direct);
   await page.getByRole('button', { name: 'Import using cloud' }).click();
-  await page.getByRole('button', { name: 'Import using cloud' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Preparing audio on the server' }).waitFor();
+  const progress = page.getByRole('progressbar', { name: 'Audio import progress' });
+  await progress.waitFor();
+  assert.equal(await progress.getAttribute('value'), null);
+  assert.ok(await page.getByRole('button', { name: 'Cancel import' }).isVisible());
+  releaseImport();
   await page.waitForFunction(() => !document.querySelector('[aria-label="Chop audio input"] button[type="submit"]')?.disabled);
+  assert.equal(await progress.count(), 0);
   assert.equal(posts.length, 2);
   assert.equal(refreshes, 1);
   assert.notEqual(posts[0], posts[1]);

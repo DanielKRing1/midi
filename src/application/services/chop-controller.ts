@@ -2,7 +2,7 @@ import { appendEdit, emptyHistory, sameEditState, validateHistory, type ChopActi
 import type { MemoryMonitor } from '../interfaces/memory-monitor';
 import type { ChopWorkspace } from '../../domain/workspace';
 import type { HostMemorySnapshot } from '../../domain/host-memory';
-import type { AudioLoader } from '../interfaces/audio-loader';
+import type { AudioLoader, AudioLoadProgress } from '../interfaces/audio-loader';
 import { audioMemoryEstimate, audioPcmBudget, type AudioMemoryEstimate, type AudioLoadRequest } from '../../domain/audio-loading';
 import type { AudioSlicer } from '../interfaces/audio-slicer';
 import type { SampleSequencer } from '../interfaces/sample-sequencer';
@@ -14,11 +14,11 @@ export interface ChopState {
   hostMemory: HostMemorySnapshot | null; memoryError: string | null;
   memoryBudgetBytes: number;
   audio: SampleAudio | null; slices: AudioSlice[]; sequence: SampleSequence;
-  selectedId: string | null; loading: boolean; error: string | null; transport: SequenceState;
+  selectedId: string | null; loading: boolean; loadProgress: AudioLoadProgress | null; error: string | null; transport: SequenceState;
 }
 /** Service: coordinates imports, nondestructive slicing, edits and playback through contracts. */
 export class ChopController {
-  private state: ChopState = { history: emptyHistory(null), hostMemory: null, memoryError: null, memoryBudgetBytes: 128 * 1024 * 1024, audio: null, slices: [], sequence: { steps: [], stepSeconds: .25 }, selectedId: null, loading: false, error: null, transport: { playing: false, step: null, pending: false } };
+  private state: ChopState = { history: emptyHistory(null), hostMemory: null, memoryError: null, memoryBudgetBytes: 128 * 1024 * 1024, audio: null, slices: [], sequence: { steps: [], stepSeconds: .25 }, selectedId: null, loading: false, loadProgress: null, error: null, transport: { playing: false, step: null, pending: false } };
   private listeners = new Set<() => void>();
   private revision = 0;
   private loadAbort: AbortController | null = null;
@@ -112,13 +112,15 @@ export class ChopController {
   private failure(error: unknown): void { this.set({ error: error instanceof Error ? error.message : 'Could not process audio.' }); }
   async loadAudio(request: AudioLoadRequest): Promise<void> {
     this.loadAbort?.abort(); const abort = new AbortController(); this.loadAbort = abort;
-    const revision = ++this.revision; this.sequencer.stop(); this.set({ loading: true, error: null });
+    const revision = ++this.revision; this.sequencer.stop(); this.set({ loading: true, loadProgress: request.kind === 'url' ? { phase: 'preparing', cloud: !!request.cloud } : null, error: null });
     try {
-      const audio = await this.loader.load({ ...request, maxPcmBytes: this.state.memoryBudgetBytes }, abort.signal); if (revision !== this.revision) return;
+      const audio = await this.loader.load({ ...request, maxPcmBytes: this.state.memoryBudgetBytes }, abort.signal, loadProgress => {
+        if (revision === this.revision && !abort.signal.aborted && this.state.loading) this.set({ loadProgress });
+      }); if (revision !== this.revision) return;
       this.sequencer.load(audio); this.set({ history: emptyHistory(audio.id), audio, slices: [], sequence: { steps: [], stepSeconds: .25 }, selectedId: null });
       this.slice({ startSeconds: 0, endSeconds: Math.min(1.25, audio.channels[0]!.length / audio.sampleRateHz), lengthSeconds: .25 });
     } catch (error) { if (revision === this.revision) this.failure(error); }
-    finally { if (revision === this.revision) this.set({ loading: false }); }
+    finally { if (revision === this.revision) this.set({ loading: false, loadProgress: null }); }
   }
   async refreshMemory(signal: AbortSignal): Promise<void> {
     if (!this.memoryMonitor) return;
@@ -126,7 +128,7 @@ export class ChopController {
     catch (error) { if (!signal.aborted) this.set({ hostMemory: null, memoryError: error instanceof Error ? error.message : 'Memory monitor unavailable.' }); }
   }
   setMemoryBudget(bytes: number): void { if (this.state.loading) return; try { this.set({ memoryBudgetBytes: audioPcmBudget(bytes), error: null }); } catch (error) { this.failure(error); } }
-  cancelLoad(): void { ++this.revision; this.loadAbort?.abort(); this.set({ loading: false, error: null }); }
+  cancelLoad(): void { ++this.revision; this.loadAbort?.abort(); this.set({ loading: false, loadProgress: null, error: null }); }
   slice(settings: SliceSettings): void {
     if (!this.state.audio) return;
     try {
