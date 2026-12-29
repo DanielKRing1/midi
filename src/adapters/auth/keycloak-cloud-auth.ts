@@ -66,7 +66,7 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
   }
   async login(): Promise<void> {
     try {
-      await this.initialize(wantsRestore());
+      await this.initialize();
       if (this.client?.authenticated) return;
       this.set({ status: 'connecting' });
       await this.client!.login({ redirectUri: callback });
@@ -78,6 +78,7 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
     this.set({ status: 'connecting' });
     try {
       await this.initialize();
+      this.set({ status: 'connecting' });
       await this.client!.logout({ redirectUri: callback });
     }
     catch { this.client?.clearToken(); this.set({ status: 'signed-out', error: 'Signed out locally. The server could not confirm logout.' }); }
