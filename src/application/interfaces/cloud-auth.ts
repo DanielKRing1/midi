@@ -1,5 +1,5 @@
 export interface CloudAuthState {
-  status: 'signed-out' | 'connecting' | 'signed-in';
+  status: 'signed-out' | 'remembered' | 'connecting' | 'signed-in';
   error?: string;
 }
 export interface CloudAuth {
