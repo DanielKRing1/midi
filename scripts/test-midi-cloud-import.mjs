@@ -20,7 +20,7 @@ const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   let nonce, codeChallenge, accessToken;
-  let authRequests = 0, refreshes = 0, silentChecks = 0, loggedIn = false;
+  let authRequests = 0, refreshes = 0, silentChecks = 0, interactiveLogins = 0, loggedIn = false;
   const posts = [];
   let releaseImport;
   const importGate = new Promise(resolve => { releaseImport = resolve; });
@@ -45,7 +45,7 @@ try {
         const expected = url.searchParams.get('prompt') === 'none' ? site + '/silent-check-sso.html' : site + '/';
         assert.equal(url.searchParams.get('redirect_uri'), expected);
         if (url.searchParams.get('prompt') === 'none') { silentChecks++; assert.ok(loggedIn); }
-        else loggedIn = true;
+        else { interactiveLogins++; loggedIn = true; }
         nonce = url.searchParams.get('nonce');
         codeChallenge = url.searchParams.get('code_challenge');
         assert.ok(codeChallenge);
@@ -118,19 +118,58 @@ try {
   assert.equal(await page.getByRole('alert').count(), 0);
   // Keycloak stores transient callback state, not bearer/refresh tokens.
   assert.equal(await page.evaluate(token => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(value => value.includes(token)), accessToken), false);
-  // Reload and open another tab: restore without interactive login or storing tokens.
+  // Reload, enter Chop, open another tab, use local/offline/direct sources,
+  // and reconnect: none of these should wake Keycloak.
+  const requestsBeforeReload = authRequests;
   await page.reload();
   await page.getByRole('link', { name: 'Chop', exact: true }).click();
-  await page.getByRole('status').filter({ hasText: 'Cloud import signed in' }).waitFor();
-  assert.equal(silentChecks, 1);
-  assert.equal(await page.evaluate(token => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(value => value.includes(token)), accessToken), false);
-  assert.equal(new URL(page.url()).origin, site);
+  await page.getByRole('status').filter({ hasText: 'Cloud session remembered' }).waitFor();
+  assert.equal(authRequests, requestsBeforeReload);
+  assert.equal(silentChecks, 0);
   const second = await context.newPage();
   await second.goto(site + '/');
   await second.getByRole('link', { name: 'Chop', exact: true }).click();
-  await second.getByRole('status').filter({ hasText: 'Cloud import signed in' }).waitFor();
-  assert.equal(silentChecks, 2);
+  await second.getByRole('status').filter({ hasText: 'Cloud session remembered' }).waitFor();
+  assert.equal(authRequests, requestsBeforeReload);
   await second.close();
+
+  await context.setOffline(true);
+  await page.getByLabel('Chop audio file').setInputFiles({ name: 'local.wav', mimeType: 'audio/wav', buffer: wav });
+  await page.getByText(/local\.wav · 1\.00 s/).waitFor();
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.getByLabel('Audio URL', { exact: true }).fill(direct);
+  await page.getByRole('button', { name: 'Import URL', exact: true }).click();
+  await page.getByText(/silence\.wav · 1\.00 s/).waitFor();
+  assert.equal(authRequests, requestsBeforeReload);
+  assert.equal(posts.length, 2);
+
+  // Actual cloud import is the first trigger for the silent SSO flow, then
+  // uses the restored in-memory access token without a password prompt.
+  const restoredPost = page.waitForResponse(response => response.url() === media + '/api/media-import' && response.request().method() === 'POST' && response.ok());
+  await page.getByRole('button', { name: 'Import using cloud' }).click();
+  await restoredPost;
+  await page.getByRole('status').filter({ hasText: 'Cloud import signed in' }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Chop audio input"] button[type="submit"]')?.disabled);
+  assert.equal(silentChecks, 1);
+  assert.equal(interactiveLogins, 1);
+  assert.equal(posts.length, 3);
+  assert.equal(await page.evaluate(token => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(value => value.includes(token)), accessToken), false);
+  assert.equal(new URL(page.url()).origin, site);
+  // Reuse the in-memory token on a second request; no unnecessary auth traffic.
+  const authAfterRestore = authRequests;
+  const secondPost = page.waitForResponse(response => response.url() === media + '/api/media-import' && response.request().method() === 'POST' && response.ok());
+  await page.getByRole('button', { name: 'Import using cloud' }).click();
+  await secondPost;
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Chop audio input"] button[type="submit"]')?.disabled);
+  assert.equal(authRequests, authAfterRestore);
+  assert.equal(posts.length, 4);
+  assert.equal(posts[2], posts[3]);
+  // Logout is explicitly permitted even from the remembered state.
+  await page.reload();
+  await page.getByRole('link', { name: 'Chop', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Cloud session remembered' }).waitFor();
+  assert.equal(authRequests, authAfterRestore);
   const loggedOut = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() && frame.url() === site + '/' });
   await page.getByRole('button', { name: 'Sign out of cloud' }).click();
   await loggedOut;
@@ -141,5 +180,5 @@ try {
   await page.getByRole('link', { name: 'Chop', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Cloud import signed out' }).waitFor();
   assert.equal(authRequests, requestsAfterLogout);
-  console.log('Verified reload, new-tab restoration, direct import, PKCE callback, scoped cloud import, 401 rotation and logout with a synthetic provider.');
+  console.log('Verified zero auth traffic on reload/new tab/reconnect/direct/local offline import, lazy SSO on cloud import, token reuse, PKCE callback, 401 rotation, and explicit logout.');
 } finally { await browser.close(); }
