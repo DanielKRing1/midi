@@ -7,7 +7,7 @@ import { browserAudioMemory } from '../adapters/audio/browser-audio-memory';
 import { SourceAudioLoader } from '../application/services/source-audio-loader';
 import { FileAudioLoader } from '../application/services/file-audio-loader';
 import { RecordingAudioLoader } from '../application/services/recording-audio-loader';
-import { KeycloakCloudAuth } from '../adapters/auth/keycloak-cloud-auth';
+import { OidcCloudAuth } from '../adapters/auth/oidc-cloud-auth';
 import { UrlAudioLoader } from '../adapters/audio/url-audio-loader';
 import { FixedAudioSlicer } from '../application/implementations/fixed-audio-slicer';
 import { BrowserSampleDecoder } from '../adapters/audio/browser-sample-decoder';
@@ -42,7 +42,7 @@ export async function composeLearningApp(): Promise<LearningAppProps> {
     return audioContext;
   };
   const decoder = new BrowserSampleDecoder(getAudioContext);
-  const cloudAuth = new KeycloakCloudAuth();
+  const cloudAuth = new OidcCloudAuth();
   cloudAuth.restoreCallback();
   const audioLoader = new SourceAudioLoader({ file: new FileAudioLoader(decoder), recording: new RecordingAudioLoader(library), url: new UrlAudioLoader(decoder, cloudAuth, undefined, ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) });
   const synthesizer = new PrismSynthesizer(getAudioContext);
