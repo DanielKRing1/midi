@@ -79,7 +79,7 @@ try {
         accessToken = jwt({ ...claims, aud: [media, auth], client_id: clientId, scope: 'openid media:import' }, 'at+jwt');
         return route.fulfill({ headers: cors, json: { access_token: accessToken, refresh_token: 'opaque-refresh-' + tokenCount, id_token: jwt({ ...claims, aud: clientId }), expires_in: 3600, token_type: 'Bearer', scope: 'openid media:import', session_state: 'synthetic' } });
       }
-      if (url.pathname.endsWith('/end-session')) { loggedIn = false; return route.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(site + '/') + ')</script>' }); }
+      if (url.pathname.endsWith('/end-session')) { assert.deepEqual(url.searchParams.getAll('client_id'), [clientId]); assert.equal(url.searchParams.get('post_logout_redirect_uri'), site + '/'); loggedIn = false; return route.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(site + '/') + ')</script>' }); }
     }
     if (url.href === direct) {
       assert.equal(req.headers().authorization, undefined);
