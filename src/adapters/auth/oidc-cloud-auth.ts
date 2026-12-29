@@ -120,7 +120,7 @@ export class OidcCloudAuth implements CloudAuth, CloudTokenSource {
       } catch (error) {
         this.user = undefined;
         await this.manager?.removeUser().catch(() => {});
-        const interactionNeeded = error instanceof ErrorResponse && ['login_required', 'interaction_required', 'consent_required', 'invalid_grant', 'account_selection_required'].includes(error.error);
+        const interactionNeeded = error instanceof ErrorResponse && ['login_required', 'interaction_required', 'consent_required', 'invalid_grant', 'account_selection_required'].includes(error.error ?? '');
         if (interactionNeeded) rememberSession(false);
         const message = interactionNeeded ? 'Cloud session expired. Sign in again.' : 'Could not restore cloud sign-in. Try again or sign in explicitly.';
         this.set({ status: wantsRestore() ? 'remembered' : 'signed-out', error: message });
