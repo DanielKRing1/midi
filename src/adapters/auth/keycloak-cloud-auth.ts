@@ -27,7 +27,7 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
       this.set({ status: 'connecting' });
       const client = new Keycloak({ url: 'https://auth.asianpersonn.top', realm: 'personal', clientId: 'midi' });
       this.client = client;
-      client.onAuthLogout = () => { if (this.client === client) this.set({ status: 'signed-out' }); };
+      client.onAuthLogout = () => { if (this.client === client) { rememberSession(false); this.set({ status: 'signed-out' }); } };
       const init = client.init({
         pkceMethod: 'S256', flow: 'standard', responseMode: 'query', checkLoginIframe: false,
         redirectUri: callback, enableLogging: false,
@@ -70,7 +70,7 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
       if (this.client?.authenticated) return;
       this.set({ status: 'connecting' });
       await this.client!.login({ redirectUri: callback });
-    } catch { this.set({ status: 'signed-out', error: 'Cloud sign-in could not start. Use the published app with an internet connection.' }); }
+    } catch { this.set({ status: wantsRestore() ? 'remembered' : 'signed-out', error: 'Cloud sign-in could not start. Use the published app with an internet connection.' }); }
   }
   async logout(): Promise<void> {
     if (!this.client?.authenticated && !wantsRestore()) return;
@@ -90,7 +90,7 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
         if (!client.token || this.state.status !== 'signed-in') throw new Error('Sign in again.');
         return client.token;
       })
-      .catch(() => { client.clearToken(); this.set({ status: 'signed-out', error: 'Cloud session expired. Sign in again.' }); throw new Error('Cloud session expired. Sign in again.'); })
+      .catch(() => { rememberSession(false); client.clearToken(); this.set({ status: 'signed-out', error: 'Cloud session expired. Sign in again.' }); throw new Error('Cloud session expired. Sign in again.'); })
       .finally(() => { this.refreshPromise = undefined; });
     return this.refreshPromise;
   }
