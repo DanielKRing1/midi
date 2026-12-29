@@ -125,7 +125,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
       <form className={styles.urlImport} onSubmit={event => { event.preventDefault(); if (busy || !audioUrl.trim()) return; setFileError(null); void controller.loadAudio({ kind: 'url', url: audioUrl.trim() }); }}>
         <label>Audio or YouTube URL<input aria-label="Audio URL" type="url" placeholder="https://www.youtube.com/watch?v=…" value={audioUrl} disabled={busy} onChange={event => setAudioUrl(event.target.value)} required /></label>
         <button type="submit" disabled={busy || !audioUrl.trim()}>Import URL</button>
-        <button type="button" disabled={busy || !audioUrl.trim() || cloud.status !== 'signed-in'} onClick={() => { setFileError(null); void controller.loadAudio({ kind: 'url', url: audioUrl.trim(), cloud: true }); }}>Import using cloud</button>
+        <button type="button" disabled={busy || !audioUrl.trim() || (cloud.status !== 'signed-in' && cloud.status !== 'remembered')} onClick={() => { setFileError(null); void controller.loadAudio({ kind: 'url', url: audioUrl.trim(), cloud: true }); }}>Import using cloud</button>
       </form>
       {state.loading && <div className={styles.importProgress}>
         <p role="status">{progressLabel}</p>
@@ -133,8 +133,9 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
         <button type="button" onClick={() => controller.cancelLoad()}>Cancel import</button>
       </div>}
       <div className={styles.controls}>
-        <p role="status">{cloud.status === 'signed-in' ? 'Cloud import signed in' : cloud.status === 'connecting' ? 'Connecting to cloud sign-in…' : 'Cloud import signed out'}</p>
-        {cloud.status === 'signed-in' ? <button disabled={busy} onClick={() => { void persistence.flush().then(() => cloudAuth.logout()).catch(() => setFileError('Could not save your workspace. Sign-out not started.')); }}>Sign out of cloud</button> : <button disabled={busy || cloud.status === 'connecting'} onClick={() => { void persistence.flush().then(() => cloudAuth.login()).catch(() => setFileError('Could not save your workspace. Sign-in not started.')); }}>Sign in for cloud import</button>}
+        <p role="status">{cloud.status === 'signed-in' ? 'Cloud import signed in' : cloud.status === 'connecting' ? 'Connecting to cloud sign-in…' : cloud.status === 'remembered' ? 'Cloud session remembered; checked on import' : 'Cloud import signed out'}</p>
+        {(cloud.status === 'signed-in' || cloud.status === 'remembered') && <button disabled={busy} onClick={() => { void persistence.flush().then(() => cloudAuth.logout()).catch(() => setFileError('Could not save your workspace. Sign-out not started.')); }}>Sign out of cloud</button>}
+        {cloud.status !== 'signed-in' && <button disabled={busy || cloud.status === 'connecting'} onClick={() => { void persistence.flush().then(() => cloudAuth.login()).catch(() => setFileError('Could not save your workspace. Sign-in not started.')); }}>Sign in for cloud import</button>}
         {cloud.error && <p role="alert">{cloud.error}</p>}
       </div>
       <div className={styles.memoryLimit}>
@@ -152,7 +153,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
         </div>
         {(!state.hostMemory || !controller.helperIsLocal) && <p className={styles.hint}>{controller.memoryEstimate.deviceGiB === null ? 'This browser does not report device memory; using a conservative default.' : `Based on approximately ${controller.memoryEstimate.deviceGiB} GiB total device RAM.`} The browser itself cannot measure available RAM; the live reading above comes from the helper computer. The suggestion reserves room for decoding, playback and other apps; increasing it can exhaust memory. Budget changes apply to the next import.</p>}
       </div>
-      <p className={styles.hint}>Import direct audio URLs in the browser first. For media you own or have permission to download, sign in and choose Import using cloud to send the URL to the media service. Cloud limits are 32 MiB and three minutes. Local files and recordings do not need sign-in or leave this device.</p>
+      <p className={styles.hint}>Import direct audio URLs in the browser first. For media you own or have permission to download, sign in and choose Import using cloud to send the URL to the media service. A remembered cloud session is restored only when you request cloud import. Cloud limits are 32 MiB and three minutes. Local files and recordings do not need sign-in or leave this device.</p>
       <p className={styles.hint}>{state.loading ? 'Your existing audio stays intact until import completes.' : audio ? `${audio.name} · ${duration.toFixed(2)} s · ${audio.channels.length === 2 ? 'stereo' : 'mono'}` : 'File formats depend on your browser.'}</p>
     </section>
     {(fileError || state.error) && <p role="alert" className={styles.error}>{fileError || state.error}</p>}
