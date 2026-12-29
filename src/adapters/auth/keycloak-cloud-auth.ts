@@ -12,7 +12,7 @@ function wantsRestore() {
   try { return localStorage.getItem(rememberKey) === '1'; } catch { return false; }
 }
 export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
-  private state: CloudAuthState = { status: 'signed-out' };
+  private state: CloudAuthState = { status: wantsRestore() ? 'remembered' : 'signed-out' };
   private listeners = new Set<() => void>();
   private initPromise?: Promise<boolean>;
   private refreshPromise?: Promise<string>;
@@ -40,6 +40,7 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
       })]) : init;
       this.initPromise = bounded.then(authenticated => {
         if (authenticated) rememberSession(true);
+        else if (restore) rememberSession(false);
         this.set({ status: authenticated ? 'signed-in' : 'signed-out' });
         return authenticated;
       }).catch(() => {
@@ -48,13 +49,13 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
         this.initPromise = undefined;
         this.client = undefined;
         if (restore) document.querySelectorAll('iframe[title="keycloak-silent-check-sso"], iframe[title="keycloak-3p-check-iframe"]').forEach(frame => frame.remove());
-        this.set({ status: 'signed-out', error: restore ? 'Could not restore cloud sign-in. Try again when online.' : 'Could not complete cloud sign-in. Try again.' });
+        this.set({ status: restore && wantsRestore() ? 'remembered' : 'signed-out', error: restore ? 'Could not restore cloud sign-in. Try again when online.' : 'Could not complete cloud sign-in. Try again.' });
         throw new Error('Cloud sign-in failed.');
       }).finally(() => { if (timer !== undefined) clearTimeout(timer); });
     }
     return this.initPromise;
   }
-  /** Restore through Keycloak's existing session, without saving tokens or blocking offline use. */
+  /** Only finish an explicit OIDC redirect; ordinary app loads never contact auth. */
   restoreCallback(): void {
     if (location.origin !== new URL(callback).origin) return;
     const query = new URLSearchParams(location.search);
@@ -62,26 +63,24 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
       void this.initialize().catch(() => {});
       return;
     }
-    if (!wantsRestore()) return;
-    const restore = () => { if (wantsRestore() && !this.initPromise) void this.initialize(true).catch(() => {}); };
-    if (navigator.onLine) restore();
-    else window.addEventListener('online', restore, { once: true });
   }
   async login(): Promise<void> {
     try {
-      await this.initialize();
+      await this.initialize(wantsRestore());
       if (this.client?.authenticated) return;
       this.set({ status: 'connecting' });
       await this.client!.login({ redirectUri: callback });
     } catch { this.set({ status: 'signed-out', error: 'Cloud sign-in could not start. Use the published app with an internet connection.' }); }
   }
   async logout(): Promise<void> {
-    const client = this.client;
-    if (!client?.authenticated) return;
+    if (!this.client?.authenticated && !wantsRestore()) return;
     rememberSession(false);
     this.set({ status: 'connecting' });
-    try { await client.logout({ redirectUri: callback }); }
-    catch { client.clearToken(); this.set({ status: 'signed-out', error: 'Signed out locally. The server could not confirm logout.' }); }
+    try {
+      await this.initialize();
+      await this.client!.logout({ redirectUri: callback });
+    }
+    catch { this.client?.clearToken(); this.set({ status: 'signed-out', error: 'Signed out locally. The server could not confirm logout.' }); }
   }
   private refresh(minValidity: number): Promise<string> {
     if (!this.client?.authenticated || this.state.status !== 'signed-in') return Promise.reject(new Error('Sign in to cloud import first.'));
@@ -95,7 +94,12 @@ export class KeycloakCloudAuth implements CloudAuth, CloudTokenSource {
       .finally(() => { this.refreshPromise = undefined; });
     return this.refreshPromise;
   }
-  accessToken(): Promise<string> { return this.refresh(30); }
+  async accessToken(): Promise<string> {
+    // Invoked only by an explicit cloud import. Do not wake Keycloak on a
+    // reload, entering Chop, direct/local import, or an online event.
+    if (!this.client?.authenticated && wantsRestore()) await this.initialize(true);
+    return this.refresh(30);
+  }
   async refreshAfterUnauthorized(rejectedToken: string): Promise<string> {
     if (this.refreshPromise) await this.refreshPromise;
     if (this.client?.token && this.client.token !== rejectedToken) return this.accessToken();
