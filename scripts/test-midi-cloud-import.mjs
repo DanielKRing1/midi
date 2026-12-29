@@ -20,7 +20,7 @@ const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   let nonce, codeChallenge, accessToken;
-  let authRequests = 0, refreshes = 0;
+  let authRequests = 0, refreshes = 0, silentChecks = 0, loggedIn = false;
   const posts = [];
   let releaseImport;
   const importGate = new Promise(resolve => { releaseImport = resolve; });
@@ -37,15 +37,19 @@ try {
     }
     if (url.origin === auth) {
       authRequests++;
+      if (url.pathname.includes('/3p-cookies/')) return route.fulfill({ contentType: 'text/html', body: '<script>parent.postMessage("supported", "*")</script>' });
       if (url.pathname.endsWith('/auth')) {
         assert.equal(url.searchParams.get('client_id'), 'midi');
         assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
         assert.equal(url.searchParams.get('response_type'), 'code');
-        assert.equal(url.searchParams.get('redirect_uri'), site + '/');
+        const expected = url.searchParams.get('prompt') === 'none' ? site + '/silent-check-sso.html' : site + '/';
+        assert.equal(url.searchParams.get('redirect_uri'), expected);
+        if (url.searchParams.get('prompt') === 'none') { silentChecks++; assert.ok(loggedIn); }
+        else loggedIn = true;
         nonce = url.searchParams.get('nonce');
         codeChallenge = url.searchParams.get('code_challenge');
         assert.ok(codeChallenge);
-        const target = site + '/?state=' + encodeURIComponent(url.searchParams.get('state')) + '&session_state=synthetic&code=mock-code';
+        const target = expected + '?state=' + encodeURIComponent(url.searchParams.get('state')) + '&session_state=synthetic&code=mock-code';
         return route.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(target) + ')</script>' });
       }
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -65,7 +69,7 @@ try {
         accessToken = jwt({ ...claims, aud: 'media-api', azp: 'midi', typ: 'Bearer' });
         return route.fulfill({ headers: cors, json: { access_token: accessToken, refresh_token: jwt({ ...claims, typ: 'Refresh' }), id_token: jwt({ ...claims, aud: 'midi' }), expires_in: 3600, refresh_expires_in: 3600, token_type: 'Bearer', session_state: 'synthetic' } });
       }
-      if (url.pathname.endsWith('/logout')) return route.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(site + '/') + ')</script>' });
+      if (url.pathname.endsWith('/logout')) { loggedIn = false; return route.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(site + '/') + ')</script>' }); }
     }
     if (url.href === direct) {
       assert.equal(req.headers().authorization, undefined);
@@ -114,10 +118,28 @@ try {
   assert.equal(await page.getByRole('alert').count(), 0);
   // Keycloak stores transient callback state, not bearer/refresh tokens.
   assert.equal(await page.evaluate(token => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(value => value.includes(token)), accessToken), false);
+  // Reload and open another tab: restore without interactive login or storing tokens.
+  await page.reload();
+  await page.getByRole('link', { name: 'Chop', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Cloud import signed in' }).waitFor();
+  assert.equal(silentChecks, 1);
+  assert.equal(await page.evaluate(token => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(value => value.includes(token)), accessToken), false);
+  assert.equal(new URL(page.url()).origin, site);
+  const second = await context.newPage();
+  await second.goto(site + '/');
+  await second.getByRole('link', { name: 'Chop', exact: true }).click();
+  await second.getByRole('status').filter({ hasText: 'Cloud import signed in' }).waitFor();
+  assert.equal(silentChecks, 2);
+  await second.close();
   const loggedOut = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() && frame.url() === site + '/' });
   await page.getByRole('button', { name: 'Sign out of cloud' }).click();
   await loggedOut;
   await page.getByRole('link', { name: 'Chop', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Cloud import signed out' }).waitFor();
-  console.log('Verified direct import, PKCE callback, scoped cloud import, 401 rotation and logout with a synthetic provider.');
+  const requestsAfterLogout = authRequests;
+  await page.reload();
+  await page.getByRole('link', { name: 'Chop', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Cloud import signed out' }).waitFor();
+  assert.equal(authRequests, requestsAfterLogout);
+  console.log('Verified reload, new-tab restoration, direct import, PKCE callback, scoped cloud import, 401 rotation and logout with a synthetic provider.');
 } finally { await browser.close(); }
