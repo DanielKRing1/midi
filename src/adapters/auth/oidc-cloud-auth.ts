@@ -91,9 +91,9 @@ export class OidcCloudAuth implements CloudAuth, CloudTokenSource {
     this.set({ status: 'connecting' });
     try {
       const manager = this.getManager();
-      // The client_id permits RP-initiated logout from a remembered session
-      // even when no ID token is in memory after a reload.
-      await manager.signoutRedirect({ extraQueryParams: { client_id: clientId } });
+      // The SDK automatically supplies client_id when a remembered session
+      // has no ID token in memory, and otherwise sends id_token_hint.
+      await manager.signoutRedirect();
     } catch {
       await this.manager?.removeUser().catch(() => {});
       this.set({ status: 'signed-out', error: 'Signed out locally. The server could not confirm logout.' });
