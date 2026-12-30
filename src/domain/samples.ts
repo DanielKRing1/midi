@@ -55,6 +55,12 @@ export function playbackFrames(slice: AudioSlice): number {
   const m = slice.modifications ?? neutralModifications;
   return Math.max(1, Math.round((slice.endFrame - slice.startFrame) * m.stretch / m.speed));
 }
+/** Shift a chop as a whole without changing its source length or modifications. */
+export function nudgeSlice(slice: AudioSlice, totalFrames: number, deltaFrames: number): AudioSlice {
+  const length = slice.endFrame - slice.startFrame;
+  const startFrame = Math.max(0, Math.min(totalFrames - length, slice.startFrame + Math.round(deltaFrames)));
+  return { ...slice, startFrame, endFrame: startFrame + length };
+}
 /** One playback-length target, fit either by trimming the source or by time-stretching it. */
 export type BeatFitMode = 'trim' | 'stretch';
 export function playbackLengthRange(slice: AudioSlice, totalFrames: number, mode: BeatFitMode): { min: number; max: number } {

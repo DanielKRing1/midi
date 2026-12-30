@@ -139,7 +139,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
         {cloud.error && <p role="alert">{cloud.error}</p>}
       </div>
       <div className={styles.memoryLimit}>
-        <NumberField persistence={persistence} field="budget" label="Audio budget · MiB" value={Number(budgetMiB)} min={32} step={32} disabled={busy} onChange={value => setBudgetMiB(String(value))} />
+        <NumberField label="Audio budget · MiB" value={Number(budgetMiB)} min={32} step={32} disabled={busy} onChange={value => setBudgetMiB(String(value))} />
         <button disabled={busy} onClick={() => controller.setMemoryBudget(Math.round(Number(budgetMiB) * 1024 * 1024))}>Apply budget</button>
         {(!state.hostMemory || !controller.helperIsLocal) && <button disabled={busy} onClick={() => controller.setMemoryBudget(controller.memoryEstimate.recommendedPcmBytes)}>Use fallback budget ({controller.memoryEstimate.recommendedPcmBytes / 1024 / 1024} MiB)</button>}
         <p className={styles.hint}><strong>Length at selected budget: {lengthAt(2)} stereo / {lengthAt(1)} mono</strong> at {audio?.sampleRateHz ?? 48000} Hz. File and decoded-audio limits each follow this budget.</p>
@@ -188,7 +188,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
           <button disabled={busy} onClick={() => controller.stop()}>Silence samples</button>
           <button disabled={busy || !sequence.steps.length} onClick={download}>Export loop WAV</button>
         </div>
-        <p role="status">{sequence.steps.length} samples · {loopSeconds.toFixed(2)} s{state.transport.pending ? ' · Changes queued for next loop' : ''}</p>
+        <p role="status">{sequence.steps.length} samples · {loopSeconds.toFixed(2)} s{state.transport.pending ? ' · Updating playback' : ''}</p>
         <ol ref={loopGrid.ref} data-sort-list data-workspace-scroll="chop-steps" className={styles.steps} aria-label="Loop samples">
           {sequence.steps.flatMap((id, i) => {
             const slice = state.slices.find(item => item.id === id);
@@ -210,7 +210,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
           }}>Shuffle</button>
           <button disabled={busy || !sequence.steps.length} onClick={() => controller.sequence({ ...sequence, steps: [] }, { type: 'clear-loop', entries: [...sequence.steps] })}>Clear pattern</button>
         </div>
-        <p className={styles.hint}>Samples play in full, back to back. Trim changes update every occurrence on the next loop; export uses the latest edits. Repeat inserts the same sample again immediately after this occurrence. Delete removes only that loop occurrence. Up to 64 occurrences.</p>
+        <p className={styles.hint}>Samples play in full, back to back. Edits update upcoming steps while the current shot finishes; export uses the latest edits. Repeat inserts the same sample again immediately after this occurrence. Delete removes only that loop occurrence. Up to 64 occurrences.</p>
       </section>
       </div>
 

@@ -83,5 +83,69 @@ try {
   assert.deepEqual(await names(looper), ['Sample 1', 'Sample 2', 'Sample 2', 'Sample 3', 'Sample 4', 'Sample 5']);
   await assertPads(2);
   assert.equal(await page.getByRole('alert').count(), 0);
-  console.log('Mobile browser: adjacent duplicate, shared repeat, trim/stretch playback beats, undo/redo and reload passed.');
+  // Every numeric input accepts empty and partial decimal text without moving the sample.
+  const drafts = ['Start · beats', 'Beat count', 'Source BPM', 'Pitch · semitones', 'Stretch · %', 'Speed · ×', 'Audio budget · MiB'];
+  for (const label of drafts) {
+    const field = page.getByLabel(label, { exact: true });
+    const original = await field.inputValue();
+    await field.fill('0.55');
+    await field.press('End');
+    await field.press('Backspace'); await field.press('Backspace');
+    assert.equal(await field.inputValue(), '0.');
+    await field.press('Backspace'); await field.press('Backspace');
+    assert.equal(await field.inputValue(), '');
+    await field.press('Escape'); assert.equal(await field.inputValue(), original);
+  }
+  const startBeat = page.getByLabel('Start · beats', { exact: true });
+  await startBeat.fill('1.25');
+  assert.equal(await startBeat.inputValue(), '1.25');
+  await startBeat.press('Enter');
+  assert.ok(Math.abs(Number(await startBeat.inputValue()) - 1.25) < .0001);
+  // Nudge in beats, including a mobile tap, without changing sample length.
+  const beforeNudgeStart = Number(await start.getAttribute('aria-valuenow'));
+  const beforeNudgeEnd = Number(await end.getAttribute('aria-valuenow'));
+  await page.getByLabel('Nudge increment').selectOption('0.25');
+  await page.getByRole('button', {name: 'Nudge start earlier'}).tap();
+  assert.ok(Math.abs(Number(await start.getAttribute('aria-valuenow')) - (beforeNudgeStart - .125)) < .0001);
+  assert.ok(Math.abs(Number(await end.getAttribute('aria-valuenow')) - (beforeNudgeEnd - .125)) < .0001);
+  await page.getByRole('button', {name: 'Nudge start later'}).tap();
+  assert.ok(Math.abs(Number(await start.getAttribute('aria-valuenow')) - beforeNudgeStart) < .0001);
+  await page.getByLabel('Time display').selectOption('milliseconds');
+  await page.getByLabel('Nudge increment').selectOption('50');
+  await page.getByRole('button', {name: 'Nudge start later'}).tap();
+  assert.ok(Math.abs(Number(await start.getAttribute('aria-valuenow')) - (beforeNudgeStart + .05)) < .0001);
+  assert.ok(Math.abs(Number(await end.getAttribute('aria-valuenow')) - (beforeNudgeEnd + .05)) < .0001);
+  await page.getByRole('button', {name: 'Nudge start earlier'}).tap();
+
+  for (const label of ['Start · ms', 'End · ms', 'Duration · ms']) {
+    const field = page.getByLabel(label, { exact: true });
+    const original = await field.inputValue();
+    await field.fill('0.'); assert.equal(await field.inputValue(), '0.');
+    await field.fill(''); assert.equal(await field.inputValue(), '');
+    await field.press('Escape'); assert.equal(await field.inputValue(), original);
+  }
+  // Delete a repeated occurrence during real Web Audio playback; the chop remains.
+  await looper.getByRole('button', { name: 'Play loop', exact: true }).tap();
+  await looper.getByRole('button', { name: 'Stop loop', exact: true }).waitFor();
+  await pad(looper, 'Sample 2').nth(1).getByRole('button', {name: 'Delete Sample 2', exact: true}).tap();
+  assert.equal(await pad(looper, 'Sample 2').count(), 1);
+  assert.equal(await pad(picker, 'Sample 2').count(), 1);
+  assert.equal(await looper.getByRole('button', { name: 'Stop loop', exact: true }).count(), 1);
+  await pad(looper, 'Sample 3').getByRole('button', { name: 'Delete Sample 3', exact: true }).tap();
+  assert.equal(await pad(looper, 'Sample 3').count(), 0);
+  assert.equal(await looper.getByRole('button', { name: 'Stop loop', exact: true }).count(), 1);
+  await looper.getByRole('button', { name: 'Clear pattern', exact: true }).tap();
+  assert.equal(await looper.getByRole('article').count(), 0);
+  assert.equal(await looper.getByRole('button', { name: 'Play loop', exact: true }).isDisabled(), true);
+  assert.equal(await page.getByRole('alert').count(), 0);
+  await page.getByRole('link', {name: 'Synth', exact: true}).click();
+  for (const label of ['Oscillator A semitones', 'Oscillator A cents', 'Oscillator B semitones', 'Oscillator B cents']) {
+    const field = page.getByLabel(label, {exact: true});
+    const original = await field.inputValue();
+    await field.fill(''); assert.equal(await field.inputValue(), '');
+    await field.fill('-0.'); assert.equal(await field.inputValue(), '-0.');
+    await field.press('Escape'); assert.equal(await field.inputValue(), original);
+    await field.fill('-2'); await field.press('Enter'); assert.equal(await field.inputValue(), '-2');
+  }
+  console.log('Mobile browser: adjacent duplicate, shared repeat, trim/stretch playback beats, undo/redo, reload, numeric drafts, nudge and live deletion passed.');
 } finally { await browser.close(); }

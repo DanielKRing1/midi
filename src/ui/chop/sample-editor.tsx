@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ButtonHTMLAttributes, type PointerEvent } from 'react';
-import { neutralModifications, playbackFrames, playbackLengthRange, fitPlaybackLength, type BeatFitMode, type SampleWaveformPreview, type SampleModifications, type AudioSlice, type SampleAudio, type SequenceState } from '../../domain/samples';
+import { neutralModifications, nudgeSlice, playbackFrames, playbackLengthRange, fitPlaybackLength, type BeatFitMode, type SampleWaveformPreview, type SampleModifications, type AudioSlice, type SampleAudio, type SequenceState } from '../../domain/samples';
 import type { WorkspacePersistence } from '../../application/services/workspace-persistence';
 import { useWorkspaceState } from '../persistence/workspace-state';
 import { useWaveformZoom } from './use-waveform-zoom';
@@ -22,6 +22,8 @@ export function SampleEditor({ audio, slice, name, onRename, persistence, disabl
   const [nameDraft, setNameDraft] = useWorkspaceState(persistence, `chop.name.${slice.id}`, { source: name, text: name });
   const commitName = () => { const value = nameDraft.source === name ? nameDraft.text : name; onRename(value); setNameDraft({ source: value.trim() || name, text: value.trim() || name }); };
   const modifications = slice.modifications ?? neutralModifications;
+  const [nudgeBeats, setNudgeBeats] = useWorkspaceState(persistence, 'chop.nudge.beats', 1 / 16);
+  const [nudgeMs, setNudgeMs] = useWorkspaceState(persistence, 'chop.nudge.ms', 10);
   const [fitMode, setFitMode] = useWorkspaceState<BeatFitMode>(persistence, 'chop.beatFitMode', 'trim');
   const rate = audio.sampleRateHz, total = audio.channels[0]!.length;
   const fit = () => {
@@ -91,6 +93,19 @@ export function SampleEditor({ audio, slice, name, onRename, persistence, disabl
   });
   const unit = beatsMode ? 'beats' : 'ms', factor = beatsMode ? bpm / 60 : 1000;
   const number = (seconds: number) => Number((seconds * factor).toFixed(5));
+  const nudgeStep = beatsMode ? nudgeBeats : nudgeMs;
+  const nudgeChoices: [number, string][] = beatsMode
+    ? [[1 / 64, '1/64 beat'], [1 / 32, '1/32 beat'], [1 / 16, '1/16 beat'], [1 / 8, '1/8 beat'], [1 / 4, '1/4 beat'], [1 / 2, '1/2 beat'], [1, '1 beat'], [2, '2 beats']]
+    : [1, 5, 10, 25, 50, 100, 250, 500].map(ms => [ms, `${ms} ms`]);
+  function nudge(direction: -1 | 1) {
+    const shifted = nudgeSlice(slice, total, direction * Math.max(1, Math.round(nudgeStep / factor * rate)));
+    onEdit(shifted.startFrame / rate, shifted.endFrame / rate);
+    if (shifted.startFrame < view.low || shifted.endFrame > view.high) {
+      const size = Math.min(total, Math.max(span, shifted.endFrame - shifted.startFrame));
+      const low = Math.max(0, Math.min(total - size, (shifted.startFrame + shifted.endFrame - size) / 2));
+      setView({ low, high: low + size });
+    }
+  }
   const fitRange = playbackLengthRange(slice, total, fitMode);
   const fitBeats = (beats: number) => {
     onFitBeats(beats, fitMode);
@@ -142,14 +157,25 @@ export function SampleEditor({ audio, slice, name, onRename, persistence, disabl
     <div className={styles.timeControls}>
       <strong>Selection</strong>
       <label>Time mode<select aria-label="Time display" value={beatsMode ? 'beats' : 'milliseconds'} disabled={disabled} onChange={event => onTimeMode(event.target.value === 'beats')}><option value="milliseconds">Time · ms</option><option value="beats">Music time · beats</option></select></label>
-      {beatsMode && <NumberField persistence={persistence} field="bpm" label="Source BPM" value={bpm} min={40} max={240} disabled={disabled} onChange={onBpm} />}
+      {beatsMode && <NumberField label="Source BPM" value={bpm} min={40} max={240} disabled={disabled} onChange={onBpm} />}
     </div>
     <div className={`${styles.fields} ${beatsMode ? styles.beatFields : ''}`} onFocusCapture={event => onBeginEdit(event.target.getAttribute('aria-label') === 'Beat count' && fitMode === 'stretch' ? 'modify-sample' : 'trim-sample')} onBlur={() => onEndEdit()} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onEndEdit(true); (event.target as HTMLElement).blur(); } }}>
-      <NumberField key={`${slice.id}.${unit}.start`} persistence={persistence} field={`${slice.id}.${unit}.start`} label={`Start · ${unit}`} value={number(start)} min={0} max={number(beatsMode ? total / rate - (end - start) : end - 1 / rate)} disabled={disabled} onChange={value => onEdit(value / factor, beatsMode ? value / factor + (end - start) : end)} />
-      {beatsMode ? <NumberField key={`${slice.id}.beats.playback`} persistence={persistence} field={`${slice.id}.beats.playback`} label="Beat count" value={number(playbackFrames(slice) / rate)} min={number(fitRange.min / rate)} max={number(fitRange.max / rate)} disabled={disabled} commitOnBlur onChange={fitBeats} /> : <>
-        <NumberField key={`${slice.id}.${unit}.end`} persistence={persistence} field={`${slice.id}.${unit}.end`} label={`End · ${unit}`} value={number(end)} min={number(start + 1 / rate)} max={number(total / rate)} disabled={disabled} onChange={value => onEdit(start, value / factor)} />
-        <NumberField key={`${slice.id}.${unit}.duration`} persistence={persistence} field={`${slice.id}.${unit}.duration`} label={`Duration · ${unit}`} value={number(end - start)} min={number(1 / rate)} max={number(total / rate - start)} disabled={disabled} onChange={value => onEdit(start, start + value / factor)} />
+      <NumberField key={`${slice.id}.${unit}.start`} label={`Start · ${unit}`} value={number(start)} min={0} max={number(beatsMode ? total / rate - (end - start) : end - 1 / rate)} disabled={disabled} onChange={value => onEdit(value / factor, beatsMode ? value / factor + (end - start) : end)} />
+      {beatsMode ? <NumberField key={`${slice.id}.beats.playback`} label="Beat count" value={number(playbackFrames(slice) / rate)} min={number(fitRange.min / rate)} max={number(fitRange.max / rate)} disabled={disabled} onChange={fitBeats} /> : <>
+        <NumberField key={`${slice.id}.${unit}.end`} label={`End · ${unit}`} value={number(end)} min={number(start + 1 / rate)} max={number(total / rate)} disabled={disabled} onChange={value => onEdit(start, value / factor)} />
+        <NumberField key={`${slice.id}.${unit}.duration`} label={`Duration · ${unit}`} value={number(end - start)} min={number(1 / rate)} max={number(total / rate - start)} disabled={disabled} onChange={value => onEdit(start, start + value / factor)} />
       </>}
+    </div>
+    <div className={styles.nudge} role="group" aria-label="Nudge start">
+      <strong>Nudge start</strong>
+      <div className={styles.nudgeControls}>
+        <button type="button" aria-label="Nudge start earlier" disabled={disabled || slice.startFrame === 0} onClick={() => nudge(-1)}>− Earlier</button>
+        <select aria-label="Nudge increment" disabled={disabled} value={nudgeStep} onChange={event => (beatsMode ? setNudgeBeats : setNudgeMs)(Number(event.target.value))}>
+          {nudgeChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <button type="button" aria-label="Nudge start later" disabled={disabled || slice.endFrame === total} onClick={() => nudge(1)}>Later +</button>
+      </div>
+      <small>Move the whole sample; keep its length.</small>
     </div>
     {beatsMode && <div className={styles.beatFit}>
       <label>Fit beats by <select aria-label="Fit beats by" value={fitMode} disabled={disabled} onChange={event => setFitMode(event.target.value as BeatFitMode)}><option value="trim">Trim</option><option value="stretch">Stretch</option></select></label>
@@ -159,9 +185,9 @@ export function SampleEditor({ audio, slice, name, onRename, persistence, disabl
     <section className={styles.timing} data-sample-shortcuts aria-label="Sample modifications">
       <div className={styles.timeControls}><strong>Modify</strong><span>Playback · {Number((playbackFrames(slice) / rate).toFixed(3))} s</span></div>
       <ProcessedWaveform slice={slice} preview={previewSample} persistence={persistence} disabled={disabled} onModify={onModify} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} />
-      <ModificationControl persistence={persistence} field={`${slice.id}.pitch`} name="Pitch" label="Pitch · semitones" description="Change the note, keep the length" value={modifications.pitchSemitones} min={-24} max={24} neutral={0} low="Lower −24" high="Higher +24" disabled={disabled} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} onChange={pitchSemitones => onModify({ ...modifications, pitchSemitones })} />
-      <ModificationControl persistence={persistence} field={`${slice.id}.stretch`} name="Stretch" label="Stretch · %" description="Change the length, keep the pitch" value={Number((modifications.stretch * 100).toFixed(3))} min={25} max={400} neutral={100} logarithmic low="Shorter 25%" high="Longer 400%" disabled={disabled} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} onChange={stretch => onModify({ ...modifications, stretch: stretch / 100 })} />
-      <ModificationControl persistence={persistence} field={`${slice.id}.speed`} name="Speed" label="Speed · ×" description="Change speed and pitch together" value={modifications.speed} min={.25} max={4} neutral={1} logarithmic low="Slower 0.25×" high="Faster 4×" disabled={disabled} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} onChange={speed => onModify({ ...modifications, speed })} />
+      <ModificationControl name="Pitch" label="Pitch · semitones" description="Change the note, keep the length" value={modifications.pitchSemitones} min={-24} max={24} neutral={0} low="Lower −24" high="Higher +24" disabled={disabled} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} onChange={pitchSemitones => onModify({ ...modifications, pitchSemitones })} />
+      <ModificationControl name="Stretch" label="Stretch · %" description="Change the length, keep the pitch" value={Number((modifications.stretch * 100).toFixed(3))} min={25} max={400} neutral={100} logarithmic low="Shorter 25%" high="Longer 400%" disabled={disabled} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} onChange={stretch => onModify({ ...modifications, stretch: stretch / 100 })} />
+      <ModificationControl name="Speed" label="Speed · ×" description="Change speed and pitch together" value={modifications.speed} min={.25} max={4} neutral={1} logarithmic low="Slower 0.25×" high="Faster 4×" disabled={disabled} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} onChange={speed => onModify({ ...modifications, speed })} />
       <button disabled={disabled} onClick={() => onModify({ ...neutralModifications })}>Reset modifications</button>
     </section>
     <p className={styles.hint}>{beatsMode ? `Music time at ${bpm} BPM. Beat count is the final playback length. Moving Start keeps it unchanged.` : 'Times are positions in the original audio.'} Edits update this sample everywhere in your loop.</p>

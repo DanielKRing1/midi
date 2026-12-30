@@ -58,3 +58,10 @@
 .beatFit label { display: flex; align-items: center; gap: 8px; }
 .beatFit select { min-height: 34px; padding: 5px 8px; }
 .beatFit small { flex: 1 1 150px; color: #61716d; line-height: 1.4; }
+
+.nudge { display: grid; gap: 6px; padding: 0 10px 12px; font-size: 11px; }
+.nudge strong { font-size: 11px; }
+.nudgeControls { display: grid; grid-template-columns: 1fr minmax(0, 1fr) 1fr; gap: 6px; }
+.editor .nudgeControls button { min-height: 44px; padding: 6px 3px; font-weight: 600; touch-action: manipulation; }
+.editor .nudgeControls select { min-height: 44px; padding: 6px 4px; text-align: center; }
+.nudge small { color: #61716d; }
