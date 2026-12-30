@@ -157,6 +157,24 @@ try {
     await clickStep(label, 'Decrease');
     assert.ok(Math.abs(await valueOf(label) - original) < .1, label);
   }
+  // The preview stays visible while the editor and document scroll.
+  const pinned = page.getByRole('complementary', { name: 'Pinned chop preview' });
+  await pinned.waitFor();
+  assert.ok((await pinned.innerText()).includes('Sample 2'));
+  const barRect = async () => pinned.evaluate(el => {
+    const rect = el.getBoundingClientRect(); return { top: rect.top, bottom: rect.bottom, height: innerHeight };
+  });
+  const firstRect = await barRect();
+  await page.getByLabel('Speed · ×', { exact: true }).scrollIntoViewIfNeeded();
+  const scrolled = await barRect();
+  assert.ok(scrolled.top >= 0 && scrolled.bottom <= scrolled.height);
+  assert.ok(Math.abs(firstRect.bottom - scrolled.bottom) < 1);
+  const playScroll = await page.evaluate(() => scrollY);
+  await pinned.getByRole('button', { name: 'Play current chop', exact: true }).tap();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Sample slices"] article[aria-label="Sample 2"]')?.getAttribute('data-playing') === 'true');
+  assert.equal(await page.evaluate(() => scrollY), playScroll);
+  await pinned.getByRole('button', { name: 'Stop chop playback', exact: true }).tap();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Sample slices"] article[aria-label="Sample 2"]')?.getAttribute('data-playing') === 'false');
   // Delete a repeated occurrence during real Web Audio playback; the chop remains.
   await looper.getByRole('button', { name: 'Play loop', exact: true }).tap();
   await looper.getByRole('button', { name: 'Stop loop', exact: true }).waitFor();
@@ -172,6 +190,7 @@ try {
   assert.equal(await looper.getByRole('button', { name: 'Play loop', exact: true }).isDisabled(), true);
   assert.equal(await page.getByRole('alert').count(), 0);
   await page.getByRole('link', {name: 'Synth', exact: true}).click();
+  await pinned.waitFor({state: 'hidden'});
   for (const label of ['Oscillator A semitones', 'Oscillator A cents', 'Oscillator B semitones', 'Oscillator B cents']) {
     const field = page.getByLabel(label, {exact: true});
     const original = await field.inputValue();
@@ -182,5 +201,5 @@ try {
     await clickStep(label, 'Increase'); assert.equal(await field.inputValue(), '-1');
     await clickStep(label, 'Decrease'); assert.equal(await field.inputValue(), '-2');
   }
-  console.log('Mobile browser: adjacent duplicate, shared repeat, trim/stretch playback beats, undo/redo, reload, numeric drafts, steppers, nudge and live deletion passed.');
+  console.log('Mobile browser: adjacent duplicate, shared repeat, trim/stretch playback beats, undo/redo, reload, numeric drafts, steppers, nudge, pinned preview and live deletion passed.');
 } finally { await browser.close(); }
