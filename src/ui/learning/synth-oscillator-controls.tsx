@@ -43,10 +43,8 @@ export function SynthOscillatorControls({ name, oscillator, onChange }: {
       {key === 'shape' && <small>Sine → triangle → saw → square</small>}
     </label>)}
     <div className={styles.tuning}>
-      {(['semitones', 'cents'] as const).map(key => <label key={key}>{key === 'semitones' ? 'Tune · semitones' : 'Fine · cents'}
-        <NumericInput label={`Oscillator ${name} ${key}`} min={synthOscillatorRanges[key][0]} max={synthOscillatorRanges[key][1]}
-          step={1} value={oscillator[key]} onChange={value => change(key, Math.round(value))} />
-      </label>)}
+      {(['semitones', 'cents'] as const).map(key => <NumericInput key={key} caption={key === 'semitones' ? 'Tune · semitones' : 'Fine · cents'} label={`Oscillator ${name} ${key}`} min={synthOscillatorRanges[key][0]} max={synthOscillatorRanges[key][1]}
+          step={1} value={oscillator[key]} onChange={value => change(key, Math.round(value))} />)}
     </div>
   </fieldset>;
 }

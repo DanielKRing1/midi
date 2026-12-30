@@ -1,0 +1,6 @@
+.field { display: grid; min-width: 0; gap: 4px; }
+.field > label { min-width: 0; }
+.steppers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.field .steppers button { min-width: 0; min-height: 44px; padding: 2px; border: 1px solid #bac8b3; border-radius: 8px; background: #f8f9f2; color: #21433b; font-size: 20px; font-weight: 600; line-height: 1; touch-action: manipulation; }
+.field .steppers button:disabled { opacity: .4; }
+.field .steppers button:active:not(:disabled) { background: #d8ee97; }

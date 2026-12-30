@@ -33,6 +33,8 @@ try {
   const names = group => group.getByRole('article').evaluateAll(pads => pads.map(pad => pad.getAttribute('aria-label')));
   const pad = (group, name) => group.getByRole('article', { name, exact: true });
   await pad(picker, 'Sample 5').waitFor();
+  assert.equal(await pad(picker, 'Sample 2').getByRole('button', { name: 'Randomize Sample 2' }).count(), 1);
+  assert.equal(await pad(looper, 'Sample 2').getByRole('button', { name: 'Randomize Sample 2' }).count(), 0);
   await pad(picker, 'Sample 2').getByRole('button', { name: 'Duplicate Sample 2', exact: true }).click();
   await pad(picker, 'Sample 2 copy').waitFor();
   assert.deepEqual(await names(picker), ['Sample 1', 'Sample 2', 'Sample 2 copy', 'Sample 3', 'Sample 4', 'Sample 5']);
@@ -101,6 +103,29 @@ try {
   assert.equal(await startBeat.inputValue(), '1.25');
   await startBeat.press('Enter');
   assert.ok(Math.abs(Number(await startBeat.inputValue()) - 1.25) < .0001);
+  // Step buttons commit immediately and use the selected musical increment.
+  await page.getByLabel('Nudge increment').selectOption('0.25');
+  const clickStep = async (label, direction) => {
+    await page.getByRole('button', { name: `${direction} ${label}`, exact: true }).tap();
+  };
+  const valueOf = async label => Number(await page.getByLabel(label, {exact: true}).inputValue());
+  const initialStart = await valueOf('Start · beats');
+  await clickStep('Start · beats', 'Increase');
+  assert.ok(Math.abs(await valueOf('Start · beats') - initialStart - .25) < .0001);
+  await clickStep('Start · beats', 'Decrease');
+  assert.ok(Math.abs(await valueOf('Start · beats') - initialStart) < .0001);
+  const initialBeats = await valueOf('Beat count');
+  await clickStep('Beat count', 'Increase');
+  assert.ok(Math.abs(await valueOf('Beat count') - initialBeats - .25) < .0001);
+  await clickStep('Beat count', 'Decrease');
+  assert.ok(Math.abs(await valueOf('Beat count') - initialBeats) < .0001);
+  for (const [label, increment] of [['Source BPM', 1], ['Pitch · semitones', 1], ['Stretch · %', 1], ['Speed · ×', .05], ['Audio budget · MiB', 32]]) {
+    const value = await valueOf(label);
+    await clickStep(label, 'Increase');
+    assert.ok(Math.abs(await valueOf(label) - value - increment) < .0001, label);
+    await clickStep(label, 'Decrease');
+    assert.ok(Math.abs(await valueOf(label) - value) < .0001, label);
+  }
   // Nudge in beats, including a mobile tap, without changing sample length.
   const beforeNudgeStart = Number(await start.getAttribute('aria-valuenow'));
   const beforeNudgeEnd = Number(await end.getAttribute('aria-valuenow'));
@@ -124,6 +149,14 @@ try {
     await field.fill(''); assert.equal(await field.inputValue(), '');
     await field.press('Escape'); assert.equal(await field.inputValue(), original);
   }
+  // The millisecond stepper controls each editable field.
+  for (const label of ['Start · ms', 'End · ms', 'Duration · ms']) {
+    const original = await valueOf(label);
+    await clickStep(label, 'Increase');
+    assert.ok(Math.abs(await valueOf(label) - original - 50) < .1, label);
+    await clickStep(label, 'Decrease');
+    assert.ok(Math.abs(await valueOf(label) - original) < .1, label);
+  }
   // Delete a repeated occurrence during real Web Audio playback; the chop remains.
   await looper.getByRole('button', { name: 'Play loop', exact: true }).tap();
   await looper.getByRole('button', { name: 'Stop loop', exact: true }).waitFor();
@@ -146,6 +179,8 @@ try {
     await field.fill('-0.'); assert.equal(await field.inputValue(), '-0.');
     await field.press('Escape'); assert.equal(await field.inputValue(), original);
     await field.fill('-2'); await field.press('Enter'); assert.equal(await field.inputValue(), '-2');
+    await clickStep(label, 'Increase'); assert.equal(await field.inputValue(), '-1');
+    await clickStep(label, 'Decrease'); assert.equal(await field.inputValue(), '-2');
   }
-  console.log('Mobile browser: adjacent duplicate, shared repeat, trim/stretch playback beats, undo/redo, reload, numeric drafts, nudge and live deletion passed.');
+  console.log('Mobile browser: adjacent duplicate, shared repeat, trim/stretch playback beats, undo/redo, reload, numeric drafts, steppers, nudge and live deletion passed.');
 } finally { await browser.close(); }
