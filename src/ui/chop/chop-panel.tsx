@@ -3,6 +3,7 @@ import { editLabel } from '../../domain/chop-history';
 import { useGridColumns } from './use-grid-columns';
 import { SamplePad } from './sample-pad';
 import { SampleEditor } from './sample-editor';
+import { PinnedSamplePreview } from './pinned-sample-preview';
 import { NumberField } from './number-field';
 import { useSampleAudition, useSampleReorder } from './sample-gestures';
 import type { CloudAuth } from '../../application/interfaces/cloud-auth';
@@ -106,7 +107,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
     const link = document.createElement('a'); link.href = url; link.download = 'sample-chop-loop.wav'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <section tabIndex={-1} data-drag-surface id="chop" className={styles.panel} aria-labelledby="chop-title" onKeyDown={event => { if (event.key === 'Escape' && editorOpen && !event.defaultPrevented) { event.stopPropagation(); closeEditor(); } }}>
+  return <section tabIndex={-1} data-drag-surface id="chop" className={`${styles.panel} ${editor ? styles.withPreviewBar : ""}`} aria-labelledby="chop-title" onKeyDown={event => { if (event.key === 'Escape' && editorOpen && !event.defaultPrevented) { event.stopPropagation(); closeEditor(); } }}>
     <header><p className={styles.eyebrow}>SAMPLE PLAYGROUND</p><h1 id="chop-title">Chop. Rearrange. Repeat.</h1>
       <p>Turn a piece of audio into a new loop. Your source stays intact; slicing and playback run on this device.</p></header>
     <section className={styles.card} aria-label="Chop audio input">
@@ -215,6 +216,14 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
       </div>
 
       </div>
+      {editor && selected && <PinnedSamplePreview name={selected.name ?? 'Sample'} disabled={busy}
+        playing={!state.transport.playing && state.transport.position?.sliceId === selected.id}
+        onPlay={() => {
+          // Commit a focused numeric/name edit first. The controller then reads the
+          // current slice rather than playing a stale copy from this render.
+          if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+          void controller.audition(selected.id);
+        }} onStop={() => controller.stop()} />}
       <p className={styles.hint}>Source audio, samples, their order, loops and controls save automatically on this device. Reload restores your work with playback stopped.</p>
     </>}
   </section>;

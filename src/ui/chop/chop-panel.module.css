@@ -57,3 +57,7 @@
 .importProgress p { margin: 0; font-size: 12px; }
 .importProgress progress { width: 100%; height: 12px; accent-color: #698f54; }
 .importProgress button { justify-self: start; }
+
+.panel.withPreviewBar { padding-bottom: 100px; }
+.withPreviewBar .pads, .withPreviewBar .steps { scroll-padding-bottom: 90px; }
+.withPreviewBar input, .withPreviewBar select, .withPreviewBar button { scroll-margin-bottom: 90px; }

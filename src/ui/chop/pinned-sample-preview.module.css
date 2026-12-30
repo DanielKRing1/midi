@@ -1,0 +1,12 @@
+.bar {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 40;
+  width: min(440px, calc(100vw - 20px)); box-sizing: border-box;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px;
+  padding: 8px; border: 1px solid #6b9074; border-radius: 12px; color: #eff6dc;
+  background: #21433b; box-shadow: 0 4px 20px #1832384d;
+}
+.name { display: grid; min-width: 0; gap: 2px; }
+.name small { font-size: 9px; color: #b8cec0; letter-spacing: .04em; }
+.name strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar button { min-height: 44px; padding: 8px; font-size: 12px; font-weight: 600; touch-action: manipulation; }
+.bar .play { background: #d8ee97; }
