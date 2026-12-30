@@ -41,6 +41,7 @@ jobs:
         run: npm run build -- --base "${BASE_PATH:-/}"
       - run: npx playwright install --with-deps chromium
       - run: node scripts/test-midi-cloud-import.mjs
+      - run: node scripts/test-midi-chop-repeats.mjs
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         if: github.event_name == 'push'
         with:

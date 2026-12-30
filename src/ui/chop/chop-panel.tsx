@@ -86,7 +86,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
   const pickerEditorRowEnd = Math.min(state.slices.length, Math.ceil((state.slices.findIndex(slice => slice.id === selected?.id) + 1) / pickerGrid.columns) * pickerGrid.columns) - 1;
   const editor = editorOpen && selected && audio ? <SampleEditor key={`${audio.id}.${selected.id}`} audio={audio} slice={selected} name={selected.name ?? 'Sample'} onRename={name => controller.renameSample(selected.id, name)}
         persistence={persistence} disabled={busy} beatsMode={mode === 'beats'} bpm={bpm} position={state.transport.position} onTimeMode={value => setMode(value ? 'beats' : 'milliseconds')} onBpm={setBpm}
-        previewSample={controller.previewSample} onClose={closeEditor} onModify={value => controller.modifySample(selected.id, value)} onBeginEdit={type => controller.beginEdit(selected.id, type)} onEndEdit={cancel => controller.endEdit(cancel)} onEdit={(a, b) => controller.editSlice(selected.id, a, b)}
+        previewSample={controller.previewSample} onClose={closeEditor} onModify={value => controller.modifySample(selected.id, value)} onBeginEdit={type => controller.beginEdit(selected.id, type)} onEndEdit={cancel => controller.endEdit(cancel)} onEdit={(a, b) => controller.editSlice(selected.id, a, b)} onFitBeats={(beats, fit) => controller.fitSampleBeats(selected.id, beats, bpm, fit)}
         audition={audition(selected.id)} onStop={() => controller.stop()} /> : null;
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -196,7 +196,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
             return [<li key={`${i}:${id}`} data-sort-group="loop" data-sort-index={i} className={`${state.transport.step === i ? styles.current : ''} ${loopOrder.target === i ? styles.dropTarget : ''}`}>
               <span className={styles.position}>{i + 1}</span>
               {slice ? <SamplePad audio={audio} slice={slice} name={slice.name ?? 'Sample'} editing={!!editor && editorGroup === 'loop' && editorIndex === i} disabled={busy} selected={!state.transport.playing && !!editor && editorGroup === 'loop' && editorIndex === i} playing={state.transport.playing ? state.transport.step === i : state.transport.position?.sliceId === slice.id} beatsMode={mode === 'beats'} bpm={bpm}
-                audition={audition(slice.id)} reorder={loopOrder.handle(i)} onEdit={() => openEditor(slice.id, 'loop', i)} onRandom={() => randomize(slice.id)} onDuplicate={state.slices.length < 128 ? () => duplicate(slice.id) : undefined} onRemove={remove} />
+                audition={audition(slice.id)} reorder={loopOrder.handle(i)} onEdit={() => openEditor(slice.id, 'loop', i)} onRandom={() => randomize(slice.id)} onRepeat={sequence.steps.length < 64 ? () => { controller.repeatLoopEntry(i); if (editorGroup === 'loop' && editorIndex > i) setEditorOrigin({ group: 'loop', index: editorIndex + 1 }); } : undefined} onRemove={remove} />
                 : <div className={styles.rest}><button {...loopOrder.handle(i)} disabled={busy}>⠿</button><span>Rest · {sequence.stepSeconds.toFixed(3)} s</span><button aria-label={`Delete rest ${i + 1}`} disabled={busy} onClick={remove}>×</button></div>}
             </li>, editorGroup === 'loop' && editor && i === loopEditorRowEnd ? <li key="sample-editor-row" role="presentation" className={styles.editorRow}>{editor}</li> : null];
           })}
@@ -210,7 +210,7 @@ export function ChopPanel({ cloudAuth, persistence, controller, recordings, disa
           }}>Shuffle</button>
           <button disabled={busy || !sequence.steps.length} onClick={() => controller.sequence({ ...sequence, steps: [] }, { type: 'clear-loop', entries: [...sequence.steps] })}>Clear pattern</button>
         </div>
-        <p className={styles.hint}>Samples play in full, back to back. Trim changes update every occurrence on the next loop; export uses the latest edits. Delete removes only that loop occurrence. Up to 64 occurrences.</p>
+        <p className={styles.hint}>Samples play in full, back to back. Trim changes update every occurrence on the next loop; export uses the latest edits. Repeat inserts the same sample again immediately after this occurrence. Delete removes only that loop occurrence. Up to 64 occurrences.</p>
       </section>
       </div>
 

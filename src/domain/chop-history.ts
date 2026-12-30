@@ -13,6 +13,7 @@ export type ChopAction =
   | { type: 'delete-sample'; sample: AudioSlice; index: number }
   | { type: 'move-sample'; sampleId: string; from: number; to: number }
   | { type: 'add-loop-entry'; index: number; sampleId: string | null }
+  | { type: 'repeat-loop-entry'; index: number; sampleId: string | null }
   | { type: 'remove-loop-entry'; index: number; sampleId: string | null }
   | { type: 'move-loop-entry'; from: number; to: number }
   | { type: 'shuffle-loop'; order: (string | null)[] }
@@ -42,6 +43,7 @@ export function editLabel(action: ChopAction, state: ChopEditState): string {
     case 'delete-sample': return `delete ${action.sample.name ?? `Sample ${action.index + 1}`}`;
     case 'move-sample': return `move ${sample(action.sampleId)}`;
     case 'add-loop-entry': return 'add loop entry';
+    case 'repeat-loop-entry': return action.sampleId === null ? 'repeat rest' : `repeat ${sample(action.sampleId)}`;
     case 'remove-loop-entry': return 'remove loop entry';
     case 'move-loop-entry': return 'move loop entry';
     case 'shuffle-loop': return 'shuffle loop';
@@ -72,6 +74,7 @@ export function validateHistory(history: ChopHistory, audio: SampleAudio | null,
       case 'delete-sample': require(index(action.index, before.slices.length) && JSON.stringify(before.slices[action.index]) === JSON.stringify(action.sample)); break;
       case 'move-sample': require(index(action.from, before.slices.length) && index(action.to, before.slices.length) && before.slices[action.from]?.id === action.sampleId); break;
       case 'add-loop-entry': require(index(action.index, before.sequence.steps.length, true) && (action.sampleId === null || before.slices.some(s => s.id === action.sampleId))); break;
+      case 'repeat-loop-entry': require(index(action.index, before.sequence.steps.length) && before.sequence.steps[action.index] === action.sampleId); break;
       case 'remove-loop-entry': require(index(action.index, before.sequence.steps.length) && before.sequence.steps[action.index] === action.sampleId); break;
       case 'move-loop-entry': require(index(action.from, before.sequence.steps.length) && index(action.to, before.sequence.steps.length)); break;
       case 'shuffle-loop': require(Array.isArray(action.order) && JSON.stringify([...action.order].sort()) === JSON.stringify([...before.sequence.steps].sort())); break;

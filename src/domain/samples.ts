@@ -55,6 +55,28 @@ export function playbackFrames(slice: AudioSlice): number {
   const m = slice.modifications ?? neutralModifications;
   return Math.max(1, Math.round((slice.endFrame - slice.startFrame) * m.stretch / m.speed));
 }
+/** One playback-length target, fit either by trimming the source or by time-stretching it. */
+export type BeatFitMode = 'trim' | 'stretch';
+export function playbackLengthRange(slice: AudioSlice, totalFrames: number, mode: BeatFitMode): { min: number; max: number } {
+  const m = slice.modifications ?? neutralModifications;
+  const sourceFrames = slice.endFrame - slice.startFrame;
+  const frames = (length: number, stretch: number) => Math.max(1, Math.round(length * stretch / m.speed));
+  return mode === 'trim'
+    ? { min: frames(1, m.stretch), max: frames(totalFrames, m.stretch) }
+    : { min: frames(sourceFrames, .25), max: frames(sourceFrames, 4) };
+}
+export function fitPlaybackLength(slice: AudioSlice, totalFrames: number, targetFrames: number, mode: BeatFitMode): AudioSlice {
+  if (!Number.isFinite(targetFrames) || targetFrames <= 0) throw new Error('Enter a positive playback length.');
+  const m = slice.modifications ?? neutralModifications;
+  if (mode === 'stretch') {
+    const stretch = Math.max(.25, Math.min(4, Math.round(targetFrames) * m.speed / (slice.endFrame - slice.startFrame)));
+    return { ...slice, modifications: { ...m, stretch } };
+  }
+  const length = Math.max(1, Math.min(totalFrames, Math.round(Math.round(targetFrames) * m.speed / m.stretch)));
+  // Anchor the start unless the target would run past the end of the recording.
+  const startFrame = Math.min(slice.startFrame, totalFrames - length);
+  return { ...slice, startFrame, endFrame: startFrame + length };
+}
 export function sourceRate(slice: AudioSlice): number { const m = slice.modifications ?? neutralModifications; return m.speed / m.stretch; }
 export function isModified(slice: AudioSlice): boolean { const m = slice.modifications ?? neutralModifications; return m.pitchSemitones !== 0 || m.stretch !== 1 || m.speed !== 1; }
 

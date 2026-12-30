@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ButtonHTMLAttributes, type PointerEvent } from 'react';
-import { neutralModifications, playbackFrames, type SampleWaveformPreview, type SampleModifications, type AudioSlice, type SampleAudio, type SequenceState } from '../../domain/samples';
+import { neutralModifications, playbackFrames, playbackLengthRange, fitPlaybackLength, type BeatFitMode, type SampleWaveformPreview, type SampleModifications, type AudioSlice, type SampleAudio, type SequenceState } from '../../domain/samples';
 import type { WorkspacePersistence } from '../../application/services/workspace-persistence';
 import { useWorkspaceState } from '../persistence/workspace-state';
 import { useWaveformZoom } from './use-waveform-zoom';
@@ -11,17 +11,18 @@ import styles from './sample-editor.module.css';
 /** UI adapter: one source waveform editor for the selected AudioSlice entity.
  * Accepts persisted view state and transport position; delegates edits/playback to its parent service.
  */
-export function SampleEditor({ audio, slice, name, onRename, persistence, disabled, beatsMode, bpm, position, onTimeMode, onBpm, onClose, onBeginEdit, onEndEdit, onEdit, onModify, previewSample, audition, onStop }: {
+export function SampleEditor({ audio, slice, name, onRename, persistence, disabled, beatsMode, bpm, position, onTimeMode, onBpm, onClose, onBeginEdit, onEndEdit, onEdit, onFitBeats, onModify, previewSample, audition, onStop }: {
   audio: SampleAudio; slice: AudioSlice; name: string; onRename: (name: string) => void; persistence: WorkspacePersistence; disabled: boolean;
   beatsMode: boolean; bpm: number; position: SequenceState['position'];
   onTimeMode: (beats: boolean) => void; onBpm: (bpm: number) => void;
   onBeginEdit: (type?: 'trim-sample' | 'modify-sample') => void; onEndEdit: (cancel?: boolean) => void;
   previewSample: (slice: AudioSlice) => SampleWaveformPreview;
-  onModify: (value: SampleModifications) => void; onClose: () => void; onEdit: (start: number, end: number) => void; audition: ButtonHTMLAttributes<HTMLButtonElement>; onStop: () => void;
+  onFitBeats: (beats: number, mode: BeatFitMode) => void; onModify: (value: SampleModifications) => void; onClose: () => void; onEdit: (start: number, end: number) => void; audition: ButtonHTMLAttributes<HTMLButtonElement>; onStop: () => void;
 }) {
   const [nameDraft, setNameDraft] = useWorkspaceState(persistence, `chop.name.${slice.id}`, { source: name, text: name });
   const commitName = () => { const value = nameDraft.source === name ? nameDraft.text : name; onRename(value); setNameDraft({ source: value.trim() || name, text: value.trim() || name }); };
   const modifications = slice.modifications ?? neutralModifications;
+  const [fitMode, setFitMode] = useWorkspaceState<BeatFitMode>(persistence, 'chop.beatFitMode', 'trim');
   const rate = audio.sampleRateHz, total = audio.channels[0]!.length;
   const fit = () => {
     const size = Math.min(total, Math.max(rate * .25, (slice.endFrame - slice.startFrame) * 2));
@@ -90,6 +91,20 @@ export function SampleEditor({ audio, slice, name, onRename, persistence, disabl
   });
   const unit = beatsMode ? 'beats' : 'ms', factor = beatsMode ? bpm / 60 : 1000;
   const number = (seconds: number) => Number((seconds * factor).toFixed(5));
+  const fitRange = playbackLengthRange(slice, total, fitMode);
+  const fitBeats = (beats: number) => {
+    onFitBeats(beats, fitMode);
+    if (fitMode === 'trim') {
+      // Make the numerical resize visible without changing pointer-driven zoom behavior.
+      const { startFrame: newStart, endFrame: newEnd } = fitPlaybackLength(slice, total, beats / factor * rate, fitMode);
+      const targetLength = newEnd - newStart;
+      if (newStart < view.low || newEnd > view.high) {
+        const size = Math.min(total, Math.max(span, targetLength * 1.5));
+        const low = Math.max(0, Math.min(total - size, (newStart + newEnd - size) / 2));
+        setView({ low, high: low + size });
+      }
+    }
+  };
   const cursor = position?.sliceId === slice.id ? percent(position.sourceFrame) : null;
   return <aside id="sample-editor" aria-label="Sample editor" className={styles.editor} tabIndex={-1} onKeyDown={event => {
     if (event.key === 'Escape') { event.stopPropagation(); if (gesture.current) finish(true); else onClose(); }
@@ -129,13 +144,17 @@ export function SampleEditor({ audio, slice, name, onRename, persistence, disabl
       <label>Time mode<select aria-label="Time display" value={beatsMode ? 'beats' : 'milliseconds'} disabled={disabled} onChange={event => onTimeMode(event.target.value === 'beats')}><option value="milliseconds">Time · ms</option><option value="beats">Music time · beats</option></select></label>
       {beatsMode && <NumberField persistence={persistence} field="bpm" label="Source BPM" value={bpm} min={40} max={240} disabled={disabled} onChange={onBpm} />}
     </div>
-    <div className={`${styles.fields} ${beatsMode ? styles.beatFields : ''}`} onFocusCapture={() => onBeginEdit()} onBlurCapture={() => onEndEdit()} onKeyDownCapture={event => { if (event.key === 'Escape') { event.stopPropagation(); onEndEdit(true); (event.target as HTMLElement).blur(); } }}>
+    <div className={`${styles.fields} ${beatsMode ? styles.beatFields : ''}`} onFocusCapture={event => onBeginEdit(event.target.getAttribute('aria-label') === 'Beat count' && fitMode === 'stretch' ? 'modify-sample' : 'trim-sample')} onBlur={() => onEndEdit()} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onEndEdit(true); (event.target as HTMLElement).blur(); } }}>
       <NumberField key={`${slice.id}.${unit}.start`} persistence={persistence} field={`${slice.id}.${unit}.start`} label={`Start · ${unit}`} value={number(start)} min={0} max={number(beatsMode ? total / rate - (end - start) : end - 1 / rate)} disabled={disabled} onChange={value => onEdit(value / factor, beatsMode ? value / factor + (end - start) : end)} />
-      {beatsMode ? <NumberField key={`${slice.id}.beats.duration`} persistence={persistence} field={`${slice.id}.beats.duration`} label="Beat count" value={number(end - start)} min={number(1 / rate)} max={number(total / rate - start)} disabled={disabled} onChange={value => onEdit(start, start + value / factor)} /> : <>
+      {beatsMode ? <NumberField key={`${slice.id}.beats.playback`} persistence={persistence} field={`${slice.id}.beats.playback`} label="Beat count" value={number(playbackFrames(slice) / rate)} min={number(fitRange.min / rate)} max={number(fitRange.max / rate)} disabled={disabled} commitOnBlur onChange={fitBeats} /> : <>
         <NumberField key={`${slice.id}.${unit}.end`} persistence={persistence} field={`${slice.id}.${unit}.end`} label={`End · ${unit}`} value={number(end)} min={number(start + 1 / rate)} max={number(total / rate)} disabled={disabled} onChange={value => onEdit(start, value / factor)} />
         <NumberField key={`${slice.id}.${unit}.duration`} persistence={persistence} field={`${slice.id}.${unit}.duration`} label={`Duration · ${unit}`} value={number(end - start)} min={number(1 / rate)} max={number(total / rate - start)} disabled={disabled} onChange={value => onEdit(start, start + value / factor)} />
       </>}
     </div>
+    {beatsMode && <div className={styles.beatFit}>
+      <label>Fit beats by <select aria-label="Fit beats by" value={fitMode} disabled={disabled} onChange={event => setFitMode(event.target.value as BeatFitMode)}><option value="trim">Trim</option><option value="stretch">Stretch</option></select></label>
+      <small>{fitMode === 'trim' ? 'Resize the source selection, keeping stretch and speed.' : 'Keep the source selection, adjust stretch without changing pitch.'} Original selection: {number(end - start)} beats. Press Enter or leave the field to apply.</small>
+    </div>}
     </section>
     <section className={styles.timing} data-sample-shortcuts aria-label="Sample modifications">
       <div className={styles.timeControls}><strong>Modify</strong><span>Playback · {Number((playbackFrames(slice) / rate).toFixed(3))} s</span></div>
@@ -145,6 +164,6 @@ export function SampleEditor({ audio, slice, name, onRename, persistence, disabl
       <ModificationControl persistence={persistence} field={`${slice.id}.speed`} name="Speed" label="Speed · ×" description="Change speed and pitch together" value={modifications.speed} min={.25} max={4} neutral={1} logarithmic low="Slower 0.25×" high="Faster 4×" disabled={disabled} onBegin={() => onBeginEdit('modify-sample')} onEnd={onEndEdit} onChange={speed => onModify({ ...modifications, speed })} />
       <button disabled={disabled} onClick={() => onModify({ ...neutralModifications })}>Reset modifications</button>
     </section>
-    <p className={styles.hint}>{beatsMode ? `Music time at ${bpm} BPM. One beat is a quarter note. Moving Start keeps the beat count.` : 'Times are positions in the original audio.'} Edits update this sample everywhere in your loop.</p>
+    <p className={styles.hint}>{beatsMode ? `Music time at ${bpm} BPM. Beat count is the final playback length. Moving Start keeps it unchanged.` : 'Times are positions in the original audio.'} Edits update this sample everywhere in your loop.</p>
   </aside>;
 }

@@ -3,10 +3,10 @@ import { isModified, neutralModifications, playbackFrames, type AudioSlice, type
 import styles from './sample-pad.module.css';
 
 /** UI adapter shared by picker and loop occurrences. Emits actions; owns no audio or slice edits. */
-export function SamplePad({ audio, slice, name, disabled, selected, playing, editing, beatsMode, bpm, audition, reorder, onEdit, onRemove, onRandom, onDuplicate }: {
+export function SamplePad({ audio, slice, name, disabled, selected, playing, editing, beatsMode, bpm, audition, reorder, onEdit, onRemove, onRandom, onDuplicate, onRepeat }: {
   audio: SampleAudio; slice: AudioSlice; name: string; disabled: boolean; selected: boolean; playing: boolean; editing: boolean;
   beatsMode: boolean; bpm: number; audition?: ButtonHTMLAttributes<HTMLButtonElement>; reorder: ButtonHTMLAttributes<HTMLButtonElement>;
-  onEdit?: () => void; onRemove: () => void; onRandom?: () => void; onDuplicate?: () => void;
+  onEdit?: () => void; onRemove: () => void; onRandom?: () => void; onDuplicate?: () => void; onRepeat?: () => void;
 }) {
   const m = slice.modifications ?? neutralModifications;
   const duration = playbackFrames(slice) / audio.sampleRateHz * (beatsMode ? bpm / 60 : 1000);
@@ -25,9 +25,10 @@ export function SamplePad({ audio, slice, name, disabled, selected, playing, edi
       {isModified(slice) && <small>{[m.pitchSemitones !== 0 ? `${m.pitchSemitones > 0 ? '+' : ''}${m.pitchSemitones} st` : '', m.stretch !== 1 ? `${Number((m.stretch * 100).toFixed(2))}%` : '', m.speed !== 1 ? `${m.speed}×` : ''].filter(Boolean).join(' · ')}</small>}
       <small>Tap to play · hold to loop</small>
     </button>
-    {(onEdit || onRandom || onDuplicate) && <div className={styles.actions}>
+    {(onEdit || onRandom || onDuplicate || onRepeat) && <div className={styles.actions}>
       {onEdit && <button disabled={disabled && !editing} aria-label={`Edit ${name}`} aria-expanded={editing} aria-controls={editing ? 'sample-editor' : undefined} onClick={onEdit}>{editing ? 'Close' : 'Edit'}</button>}
       {onDuplicate && <button disabled={disabled} aria-label={`Duplicate ${name}`} title="Create an independent copy in Sample Chopper" onClick={onDuplicate}>Duplicate</button>}
+      {onRepeat && <button disabled={disabled} aria-label={`Repeat ${name}`} title="Insert another occurrence of this same sample" onClick={onRepeat}>Repeat</button>}
       {onRandom && <button disabled={disabled} aria-label={`Randomize ${name}`} title="New position in the source, same sample length" onClick={onRandom}>Random</button>}
 
     </div>}
