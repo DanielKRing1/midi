@@ -6,7 +6,7 @@ import type { AudioLoader, AudioLoadProgress } from '../interfaces/audio-loader'
 import { audioMemoryEstimate, audioPcmBudget, type AudioMemoryEstimate, type AudioLoadRequest } from '../../domain/audio-loading';
 import type { AudioSlicer } from '../interfaces/audio-slicer';
 import type { SampleSequencer } from '../interfaces/sample-sequencer';
-import { compileSequence, validateSampleAudio, validateSlice, type AudioSlice, type SampleAudio, type SampleSequence, type SequenceState, type SliceSettings, type SampleModifications } from '../../domain/samples';
+import { compileSequence, fitPlaybackLength, validateSampleAudio, validateSlice, type BeatFitMode, type AudioSlice, type SampleAudio, type SampleSequence, type SequenceState, type SliceSettings, type SampleModifications } from '../../domain/samples';
 
 /** Model: current workspace data. Source PCM is immutable after loading. */
 export interface ChopState {
@@ -188,10 +188,26 @@ export class ChopController {
     const names = new Set(this.state.slices.map(slice => slice.name));
     let name = `${base} copy`, suffix = 2;
     while (names.has(name)) name = `${base} copy ${suffix++}`;
-    const sample = { ...source, id: this.createSampleId(), name };
+    const sample = { ...source, ...(source.modifications ? { modifications: { ...source.modifications } } : {}), id: this.createSampleId(), name };
     const slices = [...this.state.slices]; slices.splice(index + 1, 0, sample);
     this.change({ type: 'duplicate-sample', sourceId: id, sample, index: index + 1 }, { slices, selectedId: sample.id, error: null });
     return sample.id;
+  }
+  repeatLoopEntry(index: number): void {
+    const sequence = this.state.sequence;
+    if (this.state.loading || sequence.steps.length >= 64 || !Number.isInteger(index) || index < 0 || index >= sequence.steps.length) return;
+    const sampleId = sequence.steps[index]!;
+    const steps = [...sequence.steps]; steps.splice(index + 1, 0, sampleId);
+    this.sequence({ ...sequence, steps }, { type: 'repeat-loop-entry', index, sampleId });
+  }
+  fitSampleBeats(id: string, beats: number, bpm: number, mode: BeatFitMode): void {
+    const audio = this.state.audio, slice = this.state.slices.find(s => s.id === id);
+    if (!audio || !slice || !Number.isFinite(bpm) || bpm <= 0 || this.state.loading) return;
+    try {
+      const fitted = fitPlaybackLength(slice, audio.channels[0]!.length, beats * 60 / bpm * audio.sampleRateHz, mode);
+      if (mode === 'stretch') this.modifySample(id, fitted.modifications!);
+      else this.editSlice(id, fitted.startFrame / audio.sampleRateHz, fitted.endFrame / audio.sampleRateHz);
+    } catch (error) { this.failure(error); }
   }
   renameSample(id: string, value: string): void {
     const name = value.trim();
