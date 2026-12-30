@@ -4,8 +4,8 @@ import styles from './modification-control.module.css';
 /** UI adapter: one modification value, shared by a visual slider and a precise persisted input.
  * Emits a single edit transaction per drag or keyboard gesture; owns no sample state.
  */
-export function ModificationControl({ name, label, description, value, min, max, neutral, logarithmic = false, low, high, disabled, onChange, onBegin, onEnd }: {
-  name: string; label: string; description: string;
+export function ModificationControl({ name, label, step, description, value, min, max, neutral, logarithmic = false, low, high, disabled, onChange, onBegin, onEnd }: {
+  name: string; label: string; step: number; description: string;
   value: number; min: number; max: number; neutral: number; logarithmic?: boolean; low: string; high: string;
   disabled: boolean; onChange: (value: number) => void; onBegin: () => void; onEnd: (cancel?: boolean) => void;
 }) {
@@ -14,7 +14,7 @@ export function ModificationControl({ name, label, description, value, min, max,
   return <div className={styles.control} data-modification={name}>
     <div className={styles.heading}>
       <div><strong>{name}</strong><small>{description}</small></div>
-      <div onFocusCapture={onBegin} onBlur={() => onEnd()}><NumberField label={label} value={value} min={min} max={max} disabled={disabled} onChange={onChange} /></div>
+      <div onFocusCapture={onBegin} onBlur={() => onEnd()}><NumberField label={label} step={step} value={value} min={min} max={max} disabled={disabled} onChange={onChange} /></div>
     </div>
     <div className={styles.track}>
       <span className={styles.center} aria-hidden="true" />

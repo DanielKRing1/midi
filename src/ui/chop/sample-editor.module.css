@@ -17,7 +17,7 @@
 .zoom input { grid-column: 1 / -1; padding: 0; }
 .zoom small:last-child { text-align: right; }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.fields label { display: grid; gap: 6px; font-size: 11px; min-width: 0; }
+.fields > [data-numeric-field] { gap: 6px; font-size: 11px; min-width: 0; }
 .fields input { padding: 8px; }
 @media(max-width:599px) {
   .editor { padding: 12px 8px; }
@@ -36,14 +36,14 @@
 .timing { background: #edf1e5; border: 1px solid #d2dbca; border-radius: 10px; overflow: hidden; }
 .timing .timeControls { margin: 0; padding: 10px 12px; gap: 12px; align-items: center; border-bottom: 1px solid #d2dbca; }
 .timeControls > strong { margin-right: auto; font-size: 12px; }
-.timing .timeControls label { flex: 0 1 150px; min-width: 0; gap: 3px; font-size: 10px; }
-.timing .timeControls label:last-child:has(input) { flex-basis: 76px; }
+.timing .timeControls > label { flex: 0 1 150px; min-width: 0; gap: 3px; font-size: 10px; }
+.timing .timeControls > [data-numeric-field] { flex: 0 1 110px; font-size: 10px; }
 .editor .timeControls input, .editor .timeControls select { min-height: 34px; padding: 5px 8px; font-size: 11px; }
 .timing .fields { gap: 0; padding: 12px 0; }
-.timing .fields label { padding: 0 10px; gap: 6px; }
-.timing .fields label + label { border-left: 1px solid #cbd5c2; }
+.timing .fields > [data-numeric-field] { padding: 0 10px; gap: 6px; }
+.timing .fields > [data-numeric-field] + [data-numeric-field] { border-left: 1px solid #cbd5c2; }
 .editor .fields input { min-height: 38px; padding: 6px; font-size: 15px; font-variant-numeric: tabular-nums; background: #f9fbf4; }
-@media(max-width:599px) { .timing .timeControls { gap: 8px; padding: 8px; } .timing .fields label { padding: 0 6px; font-size: 10px; } }
+@media(max-width:599px) { .timing .timeControls { gap: 8px; padding: 8px; } .timing .fields > [data-numeric-field] { padding: 0 6px; font-size: 10px; } .fields:not(.beatFields) { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; } }
 
 .name { display: grid; gap: 5px; font-size: 11px; margin-bottom: 10px; max-width: 320px; }
 .editor .name input { font-size: 18px; }
