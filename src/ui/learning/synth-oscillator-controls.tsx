@@ -1,5 +1,6 @@
 import { synthOscillatorRanges, type SynthOscillator } from '../../domain/synthesizer';
 import styles from './synth-panel.module.css';
+import { NumericInput } from '../persistence/numeric-input';
 
 const waves = ['Sine', 'Triangle', 'Saw', 'Square'];
 
@@ -43,11 +44,8 @@ export function SynthOscillatorControls({ name, oscillator, onChange }: {
     </label>)}
     <div className={styles.tuning}>
       {(['semitones', 'cents'] as const).map(key => <label key={key}>{key === 'semitones' ? 'Tune · semitones' : 'Fine · cents'}
-        <input type="number" aria-label={`Oscillator ${name} ${key}`} min={synthOscillatorRanges[key][0]} max={synthOscillatorRanges[key][1]}
-          step={1} value={oscillator[key]} onChange={event => {
-            const value = event.target.valueAsNumber, [min, max] = synthOscillatorRanges[key];
-            if (Number.isFinite(value)) change(key, Math.max(min, Math.min(max, Math.round(value))));
-          }} />
+        <NumericInput label={`Oscillator ${name} ${key}`} min={synthOscillatorRanges[key][0]} max={synthOscillatorRanges[key][1]}
+          step={1} value={oscillator[key]} onChange={value => change(key, Math.round(value))} />
       </label>)}
     </div>
   </fieldset>;

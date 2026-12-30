@@ -239,7 +239,7 @@ export class ChopController {
     try {
       if (!Number.isFinite(sequence.stepSeconds) || sequence.stepSeconds < .03 || sequence.stepSeconds > 4 || sequence.steps.length > 64) throw new Error('Use up to 64 steps, each 30 ms to 4 seconds.');
       if (!sequence.steps.length) this.sequencer.stop();
-      else this.sequencer.update(sequence, this.state.slices);
+      else this.sequencer.update(sequence, this.state.slices, action.type === 'remove-loop-entry' ? action.index : undefined);
       this.change(action, { sequence: { ...sequence, steps: [...sequence.steps] }, error: null });
     } catch (error) { this.failure(error); }
   }

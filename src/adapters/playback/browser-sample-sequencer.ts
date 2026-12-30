@@ -17,6 +17,7 @@ export class BrowserSampleSequencer implements SampleSequencer {
   private cursorTimer: ReturnType<typeof setInterval> | null = null;
   private revision = 0;
   private pending: Plan | null = null;
+  private applyPlan: ((plan: Plan, removedIndex?: number) => void) | null = null;
   private starting = false;
   private heldAudition: { released: boolean; release?: () => void } | null = null;
   private processed = new Map<string, { channels: Float32Array[]; buffer: AudioBuffer }>();
@@ -95,40 +96,83 @@ export class BrowserSampleSequencer implements SampleSequencer {
     if (revision !== this.revision) return;
     this.starting = false; if (this.pending) { plan = this.pending; this.pending = null; }
     let next = context.currentTime + .03, index = 0;
-    const queued: { at: number; step: number; slice: AudioSlice | null }[] = [];
-    let active: (typeof queued)[number] | undefined;
+    type QueuedStep = { at: number; end: number; step: number | null; slice: AudioSlice | null; cancel?: () => void };
+    const queued: QueuedStep[] = [];
+    let active: QueuedStep | undefined;
     this.emit({ playing: true, step: null, pending: false });
+    const consume = () => {
+      while (queued.length && queued[0]!.at <= context.currentTime) active = queued.shift()!;
+      if (active && active.end <= context.currentTime) active = undefined;
+    };
+    const emitPosition = () => {
+      const position = active?.slice ? { sliceId: active.slice.id, sourceFrame: Math.min(active.slice.endFrame, active.slice.startFrame + Math.max(0, context.currentTime - active.at) * this.audio!.sampleRateHz * sourceRate(active.slice)) } : null;
+      this.emit({ playing: true, step: active?.step ?? null, pending: false, position });
+    };
     const tick = () => {
       if (revision !== this.revision) return;
       // Background throttling skips missed sound rather than replaying a backlog.
-      if (next < context.currentTime - .1) { next = context.currentTime + .02; index = 0; queued.length = 0; }
-      while (next < context.currentTime + .12) {
-        if (index === 0 && this.pending) { plan = this.pending; this.pending = null; }
-        const step = plan.steps[index]!;
-        if (step.slice) this.schedule(step.slice, step.frameCount, next);
-        queued.push({ at: next, step: index, slice: step.slice });
-        next += step.durationFrames / this.audio!.sampleRateHz; index = (index + 1) % plan.steps.length;
+      if (next < context.currentTime - .1) {
+        queued.splice(0).forEach(step => step.cancel?.());
+        active = undefined; next = context.currentTime + .02; index = 0;
       }
-      let current = this.state.step;
-      while (queued.length && queued[0]!.at <= context.currentTime) { active = queued.shift()!; current = active.step; }
-      const position = active?.slice ? { sliceId: active.slice.id, sourceFrame: Math.min(active.slice.endFrame, active.slice.startFrame + Math.max(0, context.currentTime - active.at) * this.audio!.sampleRateHz * sourceRate(active.slice)) } : null;
-      this.emit({ playing: true, step: current, pending: !!this.pending, position });
+      while (next < context.currentTime + .12) {
+        const step = plan.steps[index]!;
+        const end = next + step.durationFrames / this.audio!.sampleRateHz;
+        const cancel = step.slice ? this.schedule(step.slice, step.frameCount, next) : undefined;
+        queued.push({ at: next, end, step: index, slice: step.slice, cancel });
+        next = end; index = (index + 1) % plan.steps.length;
+      }
+      consume(); emitPosition();
+    };
+    this.applyPlan = (replacement, removedIndex) => {
+      consume();
+      // Cancel everything scheduled but not yet sounding, even inside the lookahead window.
+      // Retain the current sound through its existing boundary so an edit never clicks or
+      // restarts an unrelated shot. A removed sounding occurrence no longer highlights a pad.
+      const oldNext = queued[0]?.step ?? index;
+      const oldStart = queued[0]?.at ?? next;
+      queued.splice(0).forEach(step => step.cancel?.());
+      const length = replacement.steps.length;
+      const oldIds = plan.steps.map(step => step.slice?.id ?? null);
+      const newIds = replacement.steps.map(step => step.slice?.id ?? null);
+      const exactRemoval = removedIndex !== undefined && oldIds.length === length + 1
+        && oldIds.filter((_, i) => i !== removedIndex).every((id, i) => id === newIds[i]);
+      const map = (old: number): number | null => {
+        if (exactRemoval) return old === removedIndex ? null : old - (old > removedIndex! ? 1 : 0);
+        // Match the occurrence by ordinal, not simply by sample ID (repeats share IDs).
+        const id = oldIds[old];
+        const ordinal = oldIds.slice(0, old + 1).filter(value => value === id).length;
+        const matches = newIds.flatMap((value, i) => value === id ? [i] : []);
+        return matches[ordinal - 1] ?? null;
+      };
+      const priorActive = active?.step ?? null;
+      if (active) active.step = priorActive === null ? null : map(priorActive);
+      if (active?.step != null) index = (active.step + 1) % length;
+      else if (exactRemoval && priorActive === removedIndex) index = removedIndex! % length;
+      else index = (map(oldNext) ?? Math.min(oldNext, length)) % length;
+      plan = replacement;
+      next = Math.max(context.currentTime + .005, active?.end ?? oldStart);
+      tick();
     };
     tick(); this.timer = setInterval(tick, 25);
   }
-  update(sequence: SampleSequence, slices: readonly AudioSlice[]): void {
+  update(sequence: SampleSequence, slices: readonly AudioSlice[], removedIndex?: number): void {
     const plan = this.plan(sequence, slices);
-    if (this.state.playing || this.starting) { for (const step of plan.steps) if (step.slice) this.material(step.slice); this.pending = plan; this.emit({ ...this.state, pending: true }); }
+    if (this.state.playing || this.starting) {
+      for (const step of plan.steps) if (step.slice) this.material(step.slice);
+      if (this.applyPlan) this.applyPlan(plan, removedIndex);
+      else { this.pending = plan; this.emit({ ...this.state, pending: true }); }
+    }
   }
   stop(): void {
     this.heldAudition = null;
     if (this.cursorTimer) clearInterval(this.cursorTimer); this.cursorTimer = null;
-    ++this.revision; if (this.timer) clearInterval(this.timer); this.timer = null; this.pending = null; this.starting = false;
+    ++this.revision; if (this.timer) clearInterval(this.timer); this.timer = null; this.pending = null; this.applyPlan = null; this.starting = false;
     for (const source of this.sources) { source.onended = null; try { source.stop(); } catch { /* Already ended. */ } source.disconnect(); }
     for (const gain of this.gains) gain.disconnect();
     this.sources.clear(); this.gains.clear(); this.emit({ playing: false, step: null, pending: false });
   }
-  private schedule(slice: AudioSlice, frames: number, at: number, onEnded?: () => void): void {
+  private schedule(slice: AudioSlice, frames: number, at: number, onEnded?: () => void): () => void {
     const context = this.getContext(), rate = this.audio!.sampleRateHz;
     const material = this.material(slice);
     const source = context.createBufferSource(), gain = context.createGain(); source.buffer = material.buffer;
@@ -139,6 +183,11 @@ export class BrowserSampleSequencer implements SampleSequencer {
     this.sources.add(source); this.gains.add(gain);
     source.onended = () => { source.disconnect(); gain.disconnect(); this.sources.delete(source); this.gains.delete(gain); onEnded?.(); };
     source.start(at, material.offset / rate, duration);
+    return () => {
+      source.onended = null;
+      try { source.stop(); } catch { /* Already ended. */ }
+      source.disconnect(); gain.disconnect(); this.sources.delete(source); this.gains.delete(gain);
+    };
   }
   preview(slice: AudioSlice): SampleWaveformPreview {
     if (!this.audio) throw new Error('Load audio first.');

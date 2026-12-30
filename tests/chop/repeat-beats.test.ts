@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChopController } from '../../src/application/services/chop-controller';
-import { compileSequence, fitPlaybackLength, playbackFrames, playbackLengthRange, type AudioSlice, type SampleAudio } from '../../src/domain/samples';
+import { compileSequence, fitPlaybackLength, nudgeSlice, playbackFrames, playbackLengthRange, type AudioSlice, type SampleAudio } from '../../src/domain/samples';
 import type { SampleSequencer } from '../../src/application/interfaces/sample-sequencer';
 
 const rate = 8000;
@@ -94,5 +94,15 @@ describe('one beat count for modified playback', () => {
     expect(b.modifications!.stretch).toBe(4);
     expect(playbackFrames(b)).toBe(rate);
     c.undo(); expect(c.snapshot().slices[1]!.modifications!.stretch).toBe(2);
+  });
+});
+
+
+describe('nudge the sample start', () => {
+  it('moves both edges, keeps modifications, and stops at source boundaries', () => {
+    const slice = { id: 'a', startFrame: 1000, endFrame: 3000, modifications: { pitchSemitones: 2, stretch: 2, speed: 1 } };
+    expect(nudgeSlice(slice, 4000, -125)).toEqual({ ...slice, startFrame: 875, endFrame: 2875 });
+    expect(nudgeSlice(slice, 4000, -4000)).toEqual({ ...slice, startFrame: 0, endFrame: 2000 });
+    expect(nudgeSlice(slice, 4000, 4000)).toEqual({ ...slice, startFrame: 2000, endFrame: 4000 });
   });
 });
